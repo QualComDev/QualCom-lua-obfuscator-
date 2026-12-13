@@ -1,7 +1,7 @@
 {
   "name": "qualcom-luau-obfuscator",
   "version": "0.1.0",
-  "description": "Luau obfuscator for Roblox executors. Stage 1: parser, AST, emitter and a Rust VM that verifies the pipeline end to end.",
+  "description": "Luau obfuscator for Roblox executors: parser, AST, emitter, bytecode compiler, encrypted bytecode image and a Luau runtime that executes it.",
   "type": "module",
   "main": "index.js",
   "bin": {
@@ -14,10 +14,12 @@
   },
   "scripts": {
     "test": "node test/run.js",
+    "test:packed": "node tools/run-obfuscated.mjs",
     "test:fast": "node test/run.js --no-diff",
     "diff": "node tools/diff-luau.mjs",
     "build": "cd engine && cargo build --release",
-    "verify": "node bin/qualcom.js verify"
+    "verify": "node bin/qualcom.js verify",
+    "obfuscate": "node bin/qualcom.js build"
   },
   "repository": {
     "type": "git",

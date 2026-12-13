@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 // Stage 1 test suite.
 //
-// Three layers:
+// Layers:
 //   1. parser round-trip stability  (`qc-engine check`)
 //   2. VM self-consistency           (`qc-engine verify`: parse -> compile -> run,
 //                                     re-parse the *printed* source, compile, run,
 //                                     and require identical output)
-//   3. differential behaviour        (tools/diff-luau.mjs against Luau 0.739)
+//   3. packed image round-trip       (`qc-engine verify-build`: the serialized,
+//                                     encrypted image decodes back and runs)
+//   4. differential behaviour        (tools/diff-luau.mjs against Luau 0.739)
+//   5. shipped artifact behaviour    (tools/run-obfuscated.mjs: the emitted
+//                                     Luau module runs in Luau 0.739 and must
+//                                     print exactly what the source prints)
 //
 // Usage: node test/run.js [--no-diff]
 
@@ -63,6 +68,23 @@ for (const file of files) {
   const roundtrip = payload.roundtrip ?? {};
   const detail = payload.error ?? (payload.ok && !roundtrip.equal ? `round-trip output differs: ${JSON.stringify(roundtrip.output)}` : undefined);
   report(Boolean(payload.ok && roundtrip.equal), file.replace(`${ROOT}/`, ''), detail);
+}
+
+console.log('\npacked image round-trip (encode -> decode -> run)');
+for (const file of files) {
+  const payload = engine('verify-build', file);
+  const detail = payload.error ?? payload.verifyError;
+  report(Boolean(payload.ok && !payload.verifyError), file.replace(`${ROOT}/`, ''), detail);
+}
+
+if (!process.argv.includes('--no-diff')) {
+  console.log('\nshipped artifact behaviour vs Luau 0.739');
+  const packed = spawnSync(process.execPath, [join(ROOT, 'tools', 'run-obfuscated.mjs')], { encoding: 'utf8' });
+  process.stdout.write(packed.stdout.replace(/^/gm, '  '));
+  if (packed.status !== 0) {
+    failures += 1;
+    if (packed.stderr) process.stdout.write(packed.stderr.replace(/^/gm, '  '));
+  }
 }
 
 if (!process.argv.includes('--no-diff')) {

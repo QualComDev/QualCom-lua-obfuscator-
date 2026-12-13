@@ -12,7 +12,9 @@ use std::io::{Read, Write};
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
-        eprintln!("usage: qc-engine <ast|print|check|lex|compile|run|verify|image> <file>");
+        eprintln!(
+            "usage: qc-engine <ast|print|check|lex|compile|run|verify|image|build|verify-build> <file>"
+        );
         std::process::exit(2);
     }
     let op = match args[1].as_str() {
@@ -24,6 +26,8 @@ fn main() {
         "run" => Op::Run,
         "verify" => Op::Verify,
         "image" => Op::Image,
+        "build" => Op::Build,
+        "verify-build" => Op::VerifyBuild,
         other => {
             eprintln!("unknown operation '{other}'");
             std::process::exit(2);

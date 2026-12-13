@@ -5,7 +5,7 @@
 // forwards stdin/stdout and turns engine JSON into readable console output.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readSync } from 'node:fs';
+import { existsSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,6 +22,8 @@ const COMMANDS = new Map([
   ['run', 'execute the program in the verification VM'],
   ['verify', 'run, re-parse the printed source and compare behaviour'],
   ['obfuscate', 'compile + verify (stage 1 pipeline entry point)'],
+  ['build', 'pack the program into a runnable Luau module (encrypted image + runtime)'],
+  ['verify-build', 'build, then run the packed image through the engine VM'],
 ]);
 
 function usage() {
@@ -29,7 +31,9 @@ function usage() {
   for (const [name, description] of COMMANDS) {
     lines.push(`  ${name.padEnd(10)} ${description}`);
   }
-  lines.push('', 'Environment:', '  QC_DUMP=1   print the emitted bytecode from the compiler');
+  lines.push('', 'Options:', '  -o <file>   write the build/verify-build artifact to <file> (default: stdout)');
+  lines.push('', 'Environment:', '  QC_SEED=n   fix the image seed (default: derived from the source)');
+  lines.push('  QC_DUMP=1   print the emitted bytecode from the compiler');
   lines.push('  QC_TRACE=1  trace VM execution (requires a --features trace build)');
   console.log(lines.join('\n'));
 }
@@ -95,6 +99,8 @@ function describeRun(payload) {
 
 function main(argv) {
   const [command, target] = argv;
+  const outIndex = argv.indexOf('-o');
+  const outputPath = outIndex >= 0 ? argv[outIndex + 1] : undefined;
   if (!command || command === '-h' || command === '--help') {
     usage();
     return 0;
@@ -135,6 +141,28 @@ function main(argv) {
       const { parsed } = runEngine('run', input);
       if (!parsed.ok) fail(parsed.error ?? 'run failed');
       describeRun(parsed);
+      return 0;
+    }
+    case 'build':
+    case 'verify-build': {
+      const { parsed } = runEngine(command, input);
+      if (!parsed.ok) fail(parsed.error ?? `${command} failed`);
+      const source = parsed.source ?? '';
+      if (outputPath) {
+        writeFileSync(outputPath, source);
+        console.error(`qualcom: wrote ${outputPath} (${parsed.bytes} bytes)`);
+      } else {
+        process.stdout.write(source);
+      }
+      console.error(
+        `qualcom: ${parsed.functions} function(s), ${parsed.instructions} instruction(s), ` +
+          `${parsed.imageBytes}B image, seed ${parsed.seed}`,
+      );
+      if (parsed.verifyError) fail(parsed.verifyError);
+      if (command === 'verify-build') {
+        for (const line of parsed.output ?? []) console.error(`  ${line}`);
+        console.error('verify-build: image executes in the engine VM');
+      }
       return 0;
     }
     case 'verify':

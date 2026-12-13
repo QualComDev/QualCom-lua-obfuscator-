@@ -81,6 +81,18 @@ pub enum Op {
 
 pub const OP_COUNT: u8 = 51;
 
+/// Index of `Op::Jump` / `JumpIfFalse` / `JumpIfTrue` / `Call` / `CallMulti` /
+/// `SetList` / `NewClosure` (kept next to the enum so serializers agree).
+pub mod op_index {
+    pub const JUMP: u8 = 17;
+    pub const JUMP_IF_FALSE: u8 = 18;
+    pub const JUMP_IF_TRUE: u8 = 19;
+    pub const CALL: u8 = 13;
+    pub const CALL_MULTI: u8 = 14;
+    pub const SET_LIST: u8 = 41;
+    pub const NEW_CLOSURE: u8 = 50;
+}
+
 impl Op {
     pub fn from_u8(value: u8) -> Option<Op> {
         const TABLE: [Op; OP_COUNT as usize] = [
@@ -195,6 +207,16 @@ pub struct UpvalDesc {
     pub in_stack: bool,
     pub index: u32,
     pub name: Str,
+}
+
+impl UpvalDesc {
+    pub fn new(in_stack: bool, index: u32) -> UpvalDesc {
+        UpvalDesc {
+            in_stack,
+            index,
+            name: Str::new(),
+        }
+    }
 }
 
 impl Proto {

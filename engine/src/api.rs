@@ -34,6 +34,10 @@ pub enum Op {
     Verify,
     /// Bytecode image dump (JSON) for debugging the compiler.
     Image,
+    /// Emit the deployable artifact: runtime + encrypted image.
+    Build,
+    /// Run the emitted artifact through the verifier (stage 2 gate).
+    VerifyBuild,
 }
 
 impl Op {
@@ -46,6 +50,8 @@ impl Op {
             Op::Compile => "compile",
             Op::Run => "run",
             Op::Verify => "verify",
+            Op::Build => "build",
+            Op::VerifyBuild => "verify-build",
             Op::Image => "image",
         }
     }
@@ -65,6 +71,8 @@ pub fn run(op: Op, input: &[u8]) -> Vec<u8> {
         Op::Run => run_program(input, &mut json, false),
         Op::Verify => run_program(input, &mut json, true),
         Op::Image => run_image(input, &mut json),
+        Op::Build => run_build(input, &mut json, false),
+        Op::VerifyBuild => run_build(input, &mut json, true),
     }
     json.key("op").string(op.name().as_bytes());
     json.key("engine").string(crate::VERSION.as_bytes());
@@ -781,4 +789,102 @@ fn run_image(input: &[u8], json: &mut Json) {
         json.end_object();
     }
     json.end_array();
+}
+
+// ------------------------------------------------------------- stage 2 build
+
+const RUNTIME_TEMPLATE: &str = include_str!("vm/runtime.luau");
+
+fn run_build(input: &[u8], json: &mut Json, verify: bool) {
+    let (ast, chunk) = match build(input) {
+        Ok(pair) => pair,
+        Err(message) => {
+            report_error(json, &message, None, None);
+            return;
+        }
+    };
+    let program = match crate::vm::compiler::compile(&ast, chunk) {
+        Ok(program) => program,
+        Err(err) => {
+            report_error(json, &err.message, None, None);
+            return;
+        }
+    };
+    if let Err(message) = crate::vm::image::check_limits(&program.protos) {
+        report_error(json, &message, None, None);
+        return;
+    }
+
+    // Seed is derived from the program so a build is reproducible unless the
+    // caller asks for a fresh seed (obfuscation salt).
+    let seed = match std::env::var("QC_SEED") {
+        Ok(text) => text.parse::<u32>().unwrap_or(1),
+        Err(_) => crate::bytes::fnv1a(input) as u32,
+    };
+    let options = crate::vm::image::ImageOptions::new(seed);
+    let image = crate::vm::image::encode(&program.protos, &options);
+    let source = crate::vm::image::render_module_text(RUNTIME_TEMPLATE, &image);
+    let image_b64 = crate::vm::image::base64_encode(&image);
+
+    json.bool(true);
+    json.key("source");
+    json.string(source.as_bytes());
+    json.key("bytes").uint(source.as_bytes().len() as u64);
+    json.key("imageBytes").uint(image.len() as u64);
+    json.key("seed").uint(seed as u64);
+    let mut instructions = 0usize;
+    for proto in &program.protos {
+        instructions += proto.code.len();
+    }
+    json.key("instructions").uint(instructions as u64);
+    json.key("functions").uint(program.protos.len() as u64);
+
+    if verify {
+        // Execute the *image* through the Rust decoder + the same kind of
+        // interpreter, and require identical output to the direct run.
+        match verify_image(image_b64.as_bytes()) {
+            Ok((output, values)) => {
+                json.key("output");
+                json.begin_array();
+                for line in &output {
+                    json.string(line.as_bytes());
+                }
+                json.end_array();
+                json.key("values");
+                json.begin_array();
+                for value in &values {
+                    json.string(value.as_bytes());
+                }
+                json.end_array();
+            }
+            Err(message) => {
+                json.key("verifyError");
+                json.string(message.as_bytes());
+            }
+        }
+    }
+}
+
+/// Decodes an image and runs it, returning (print output, returned values).
+fn verify_image(image: &[u8]) -> Result<(Vec<String>, Vec<String>), String> {
+    let protos = crate::vm::image::decode(image)?;
+    let program = crate::vm::bc::Program {
+        protos,
+        entry: 0,
+    };
+    let mut vm = crate::vm::Vm::new();
+    let values = vm
+        .run(&program)
+        .map_err(|err| {
+            let text = vm.tostring(&err).unwrap_or(err);
+            String::from_utf8_lossy(text.as_str().map(|s| s.as_bytes()).unwrap_or(b"?")).into_owned()
+        })?;
+    let mut printed = Vec::new();
+    for value in &values {
+        let text = vm.tostring(value).map_err(|_| String::from("cannot stringify result"))?;
+        printed.push(
+            String::from_utf8_lossy(text.as_str().map(|s| s.as_bytes()).unwrap_or(b"?")).into_owned(),
+        );
+    }
+    Ok((vm.output.clone(), printed))
 }

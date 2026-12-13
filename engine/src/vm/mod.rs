@@ -6,6 +6,7 @@
 
 pub mod bc;
 pub mod compiler;
+pub mod image;
 pub mod interpreter;
 pub mod ops;
 pub mod pattern;
