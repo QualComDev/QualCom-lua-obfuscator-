@@ -1,0 +1,4 @@
+node_modules/
+engine/target/
+*.log
+.DS_Store

@@ -1,0 +1,21 @@
+local s = "hello world 123 abc"
+print(s:find("world"))
+print(s:find("o", 6))
+print(s:match("(%a+) (%a+)"))
+print(s:match("^%a+"))
+print(s:find("%d+"), s:match("%d+"))
+print(("key=value"):match("(%w+)=(%w+)"))
+print(("abc"):gsub("b", "X"))
+print(("a1b2c3"):gsub("%d", function(d) return "[" .. d .. "]" end))
+print(("a,b;c"):gsub("[,;]", ","))
+local n = 0
+for w in ("one two three"):gmatch("%a+") do n += 1 end
+print("words", n)
+print(("  padded  "):gsub("^%s+", ""):gsub("%s+$", ""))
+print(("x"):rep(3), ("abc"):reverse(), ("a,b,c"):split(",")[2])
+print(("%d-%d"):format(3, 4))
+print(string.find("abc", "b", -2))
+print(string.match("2024-05-06", "(%d+)-(%d+)-(%d+)"))
+print(("THE (quick) fox"):find("%((%a+)%)"))
+print(("abc123"):find("%a+%d+"))
+print(("a.b"):find(".", 1), ("a.b"):find("%."))

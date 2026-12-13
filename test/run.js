@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// Stage 1 test suite.
+//
+// Three layers:
+//   1. parser round-trip stability  (`qc-engine check`)
+//   2. VM self-consistency           (`qc-engine verify`: parse -> compile -> run,
+//                                     re-parse the *printed* source, compile, run,
+//                                     and require identical output)
+//   3. differential behaviour        (tools/diff-luau.mjs against Luau 0.739)
+//
+// Usage: node test/run.js [--no-diff]
+
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const BINARY = join(ROOT, 'engine', 'target', 'release', 'qc-engine');
+const FIXTURES = join(ROOT, 'test', 'fixtures');
+
+if (!existsSync(BINARY)) {
+  console.error(`engine binary missing: ${BINARY}`);
+  console.error('build it first:  cd engine && cargo build --release');
+  process.exit(1);
+}
+
+function engine(op, file) {
+  const result = spawnSync(BINARY, [op, file], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  let payload;
+  try {
+    payload = JSON.parse(result.stdout);
+  } catch {
+    return { ok: false, error: `invalid JSON (${result.stdout || result.stderr})` };
+  }
+  return payload;
+}
+
+const files = readdirSync(FIXTURES)
+  .filter((name) => name.endsWith('.luau'))
+  .sort()
+  .map((name) => join(FIXTURES, name));
+
+let failures = 0;
+function report(passed, label, detail) {
+  if (passed) {
+    console.log(`  ok   ${label}`);
+  } else {
+    failures += 1;
+    console.log(`  FAIL ${label}${detail ? `\n       ${detail}` : ''}`);
+  }
+}
+
+console.log('parser round-trip');
+for (const file of files) {
+  const payload = engine('check', file);
+  report(Boolean(payload.ok && payload.stable), file.replace(`${ROOT}/`, ''), payload.error);
+}
+
+console.log('\nvm self-consistency (run + re-parse + run)');
+for (const file of files) {
+  const payload = engine('verify', file);
+  const roundtrip = payload.roundtrip ?? {};
+  const detail = payload.error ?? (payload.ok && !roundtrip.equal ? `round-trip output differs: ${JSON.stringify(roundtrip.output)}` : undefined);
+  report(Boolean(payload.ok && roundtrip.equal), file.replace(`${ROOT}/`, ''), detail);
+}
+
+if (!process.argv.includes('--no-diff')) {
+  console.log('\ndifferential execution vs Luau 0.739');
+  const diff = spawnSync(process.execPath, [join(ROOT, 'tools', 'diff-luau.mjs')], { encoding: 'utf8' });
+  process.stdout.write(diff.stdout.replace(/^/gm, '  '));
+  if (diff.status !== 0) {
+    failures += 1;
+    if (diff.stderr) process.stdout.write(diff.stderr.replace(/^/gm, '  '));
+  }
+}
+
+console.log(failures === 0 ? '\nall checks passed' : `\n${failures} check(s) failed`);
+process.exit(failures === 0 ? 0 : 1);

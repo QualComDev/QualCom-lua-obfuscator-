@@ -1,0 +1,17 @@
+print(("one two"):gsub("(%a+)", "<%1>"))
+print(("abc"):find("()b()"))
+print(type(("aXbXc"):gmatch("(%a)")))
+local t = {}
+for k, v in ("a=1,b=2"):gmatch("(%a+)=(%d+)") do t[k] = v end
+print(t.a, t.b)
+print(("hello"):find("l*"))
+print(("hello"):find("l+", 1))
+print(("abc"):find(".-b"))
+print(("x123y"):match("%d"))
+print(("f(a,b)"):match("%((.-)%)"))
+print(("%d"):gsub("%%", "pct"))
+print(("abc"):gsub("b", {b = "B"}))
+print(("a1"):gsub("%d", "%%"))
+print(("hello world"):gsub("(%w+)", function(w) return w:upper() end))
+print(string.find("a.b", "%.", 1))
+print(("test"):find("t", 10))
