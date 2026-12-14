@@ -574,27 +574,123 @@ impl Plan {
 
             body_position[unit_index] = out.len();
             if unit.blocks.len() > 1 {
-                // Copy the whole region; its internal jumps keep their relative
-                // offsets because the span moves as a block. Only jumps that
-                // leave the region need retargeting.
-                let first = &self.blocks[unit.blocks[0]];
-                let last = &self.blocks[*unit.blocks.last().unwrap()];
-                for pc in first.start..last.end {
-                    let word = proto.code[pc];
-                    let (op, _, b, c) = bc::decode(word);
-                    let at = out.len();
-                    out.push(word);
-                    if is_jump(op) {
-                        let target = pc as i64 + signed16(b | (c << 8));
-                        let inside = target >= first.start as i64 && target < last.end as i64;
-                        if !inside {
-                            let target_block = self
-                                .blocks
-                                .iter()
-                                .position(|candidate| candidate.start == target as usize)
-                                .expect("jump target outside the loop region");
-                            exit_fixups.push((at, unit_of[target_block]));
+                // The region keeps one dispatcher entry, but internally it is
+                // laid out in a shuffled order: each block is copied verbatim
+                // (so its own relative offsets survive) and every edge between
+                // blocks becomes a plain jump. One hop per iteration, and the
+                // source order inside the loop is gone.
+                // The entry block must stay first (that is what the unit's state
+                // key jumps to); the rest of the region is permuted.
+                let entry = unit.blocks[0];
+                let mut members: Vec<usize> = unit.blocks[1..].to_vec();
+                let mut shuffle = seed ^ (unit_index as u32).wrapping_mul(0x9e37_79b9);
+                for i in (1..members.len()).rev() {
+                    shuffle = next_state(shuffle);
+                    let j = (shuffle as usize) % (i + 1);
+                    members.swap(i, j);
+                }
+                members.insert(0, entry);
+                let mut located: Vec<(usize, usize)> = Vec::new();
+                // Body start per block, patched after the whole region is laid out.
+                let mut region_patches: Vec<(usize, usize, bool)> = Vec::new();
+                for member in members.iter().copied() {
+                    let block = &self.blocks[member];
+                    let body_end = match block.term {
+                        Term::Goto(_) if !is_jump(bc::decode(proto.code[block.last]).0) => block.end,
+                        Term::Return => block.end,
+                        _ => block.last,
+                    };
+                    located.push((member, out.len()));
+                    for pc in block.start..body_end {
+                        let word = proto.code[pc];
+                        let (op, _, b, c) = bc::decode(word);
+                        let at = out.len();
+                        out.push(word);
+                        if is_jump(op) {
+                            let target = pc as i64 + signed16(b | (c << 8));
+                            region_patches.push((at, target as usize, false));
                         }
+                    }
+                    // Re-emit the terminator: an edge to a sibling block is a
+                    // plain jump, an edge out of the region goes to dispatch.
+                    match block.term {
+                        Term::Return => {}
+                        Term::Goto(Next::End) => {
+                            // Leaving the function from inside a region must not
+                            // fall through into the next emitted block.
+                            out.push(bc::encode(Op::LoadNil, base, 0, 0));
+                            let at = out.len();
+                            out.push(bc::encode(Op::Jump, 0, 0, 0));
+                            patch_jump(&mut out, at, dispatch);
+                        }
+                        Term::Goto(Next::Block(target)) => {
+                            let at = out.len();
+                            out.push(bc::encode(Op::Jump, 0, 0, 0));
+                            if unit.blocks.contains(&target) {
+                                region_patches.push((at, self.blocks[target].start, true));
+                            } else {
+                                exit_fixups.push((at, unit_of[target]));
+                            }
+                        }
+                        Term::Branch {
+                            op,
+                            register,
+                            taken,
+                            fall,
+                        } => {
+                            let test = if op == bc::op_index::JUMP_IF_FALSE {
+                                Op::JumpIfFalse
+                            } else {
+                                Op::JumpIfTrue
+                            };
+                            out.push(bc::encode(test, register, 0, 0));
+                            let to_taken = out.len() - 1;
+                            let at = out.len();
+                            out.push(bc::encode(Op::Jump, 0, 0, 0));
+                            if let Next::Block(index) = fall {
+                                region_patches.push((at, self.blocks[index].start, true));
+                            } else {
+                                // `End`: leave through the dispatcher.
+                                out.pop();
+                                out.push(bc::encode(Op::LoadNil, base, 0, 0));
+                                let jump = out.len();
+                                out.push(bc::encode(Op::Jump, 0, 0, 0));
+                                patch_jump(&mut out, jump, dispatch);
+                                let _ = at;
+                            }
+                            let taken_at = out.len();
+                            patch_jump(&mut out, to_taken, taken_at);
+                            let at = out.len();
+                            out.push(bc::encode(Op::Jump, 0, 0, 0));
+                            if let Next::Block(index) = taken {
+                                region_patches.push((at, self.blocks[index].start, true));
+                            } else {
+                                out.pop();
+                                out.push(bc::encode(Op::LoadNil, base, 0, 0));
+                                let jump = out.len();
+                                out.push(bc::encode(Op::Jump, 0, 0, 0));
+                                patch_jump(&mut out, jump, dispatch);
+                            }
+                        }
+                    }
+                }
+                // Resolve edges: inside the region -> the sibling's new body
+                // start; outside -> the sibling's unit body (patched below via
+                // `exit_fixups`, which the loop over `region_patches` fills).
+                for (at, target_pc, _) in region_patches {
+                    if let Some((_, position)) =
+                        located.iter().find(|(member, _)| self.blocks[*member].start == target_pc)
+                    {
+                        patch_jump(&mut out, at, *position);
+                        let _ = at;
+                    } else if let Some(block_index) = self
+                        .blocks
+                        .iter()
+                        .position(|candidate| candidate.start == target_pc)
+                    {
+                        exit_fixups.push((at, unit_of[block_index]));
+                    } else {
+                        patch_jump(&mut out, at, dispatch);
                     }
                 }
             } else {

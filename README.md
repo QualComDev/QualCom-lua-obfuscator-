@@ -8,12 +8,34 @@ Engine ditulis dengan **Rust tanpa dependency** (hanya `std`/`core`), jadi bisa
 dikompilasi ke native (CLI, verifikasi) maupun nanti ke `wasm32` untuk dipakai
 dari Node tanpa toolchain tambahan.
 
-## Status: Stage 5 selesai
+## Status: Stage 6 selesai
 
-Stage 5 memangkas ongkos flattening tanpa melonggarkan transformasinya. Lewat
-profiling, biayanya ternyata **konstan per lompatan dispatch**, bukan per
-instruksi: loop 1 statement ~4.1x dan loop 8 statement ~2.2x, jadi yang mahal
-adalah hop-nya. Perbaikannya ada di jalur dispatch runtime:
+Stage 6 mengubah **cara** flattening memperlakukan loop. Sebelumnya setiap blok
+— termasuk blok di dalam badan loop — adalah satu langkah dispatch, jadi satu
+iterasi membayar beberapa hop. Sekarang region loop (`header .. back-edge`)
+dideteksi, dipisah jadi blok-blok alami, lalu **dipermutasi dan disambung
+dengan lompatan biasa** di dalam satu entri dispatcher. Satu iterasi = satu hop,
+dan urutan instruksi di dalam loop tidak lagi sama dengan source.
+
+| Bagian | Isi |
+| --- | --- |
+| Deteksi region loop | `flatten.rs` menandai setiap `Jump` dengan offset negatif sebagai back-edge; seluruh rentang `target .. back-edge` dianggap region. |
+| Unit dispatch | Blok di dalam region digabung jadi satu *unit* hanya bila tidak ada edge yang masuk ke tengah region (kalau ada, region tetap dipecah seperti sebelumnya — tidak ada jalan pintas yang menembus state check). |
+| Permutasi internal | Blok masuk pertama tetap di depan (itu target state key unit), blok lain diacak per build; setiap edge antar-blok jadi `Jump` langsung, edge keluar region menuju body unit tujuan. |
+| Keamanan relatif | Instruksi disalin verbatim per blok, jadi offset relatif di dalam blok tetap sah; semua edge ditulis ulang eksplisit. Unit test baru `loop_regions_keep_their_jump_shape` memastikan setiap lompatan hasil flatten tetap di dalam fungsi. |
+
+Stage 5 memangkas ongkos yang sama dari sisi runtime. Lewat profiling,
+biayanya ternyata **konstan per lompatan dispatch**, bukan per instruksi: loop 1
+statement ~4.1x dan loop 8 statement ~2.2x, jadi yang mahal adalah hop-nya.
+Perbaikannya ada di jalur dispatch runtime:
+
+| Bagian | Isi |
+| --- | --- |
+| Dispatch runtime (Stage 5) | Rantai `if/elseif` di `runtime.luau` diurutkan ulang: opcode panas (`LoadConst`, `Move`, `Eq`, `JumpIfFalse`, `Jump`, `Add`, `Sub`, `Call`) dievaluasi lebih dulu, sehingga loop numerik tidak menempuh puluhan pembanding yang tak pernah cocok. Bentuk `local a = A[pc]` juga digabung jadi `a1 = A[pc] + 1` supaya satu pembacaan tabel hilang per hop. |
+| CLI | `--no-flatten`, `--no-pack`, `--no-integrity`, plus `qualcom bench <file>` yang mencetak ukuran + waktu untuk tiap level transformasi. |
+| Pengukuran | `tools/bench-runtime.mjs` mengukur ongkos runtime di Luau 0.739; `tools/run-sealed.mjs` menguji penolakan image yang diubah. |
+
+Stage 4 menutup rantai packaging:
 
 | Bagian | Isi |
 | --- | --- |
@@ -21,18 +43,21 @@ adalah hop-nya. Perbaikannya ada di jalur dispatch runtime:
 | Integrity seal | Image v3 menambahkan trailer checksum 32-bit atas body plaintext. Runtime menghitungnya ulang sebelum decode dan menolak jalan (`qc: image integrity check failed`) kalau satu byte diubah. `seal()`/`body_checksum()` di `image.rs`, `checksum()` di runtime. |
 | Build stamp | `__QC_STAMP__`/`__QC_GUARD__` diganti nilai per build; runtime memverifikasi hasil fold-nya, jadi modul hasil edit tangan tidak serta-merta jalan. |
 | Dispatcher lebih murah | `flatten.rs` menambah mode `Compact` (rantai `if`, 2 register) untuk fungsi kecil; fungsi besar tetap memakai state table. `QC_FLATTEN_MODE=table|chain` untuk membandingkan. |
-| Dispatch runtime (Stage 5) | Rantai `if/elseif` di `runtime.luau` diurutkan ulang: opcode panas (`LoadConst`, `Move`, `Eq`, `JumpIfFalse`, `Jump`, `Add`, `Sub`, `Call`) dievaluasi lebih dulu, sehingga loop numerik tidak menempuh puluhan pembanding yang tak pernah cocok. Bentuk `local a = A[pc]` juga digabung jadi `a1 = A[pc] + 1` supaya satu pembacaan tabel hilang per hop. |
-| CLI | `--no-flatten`, `--no-pack`, `--no-integrity`, plus `qualcom bench <file>` yang mencetak ukuran + waktu untuk tiap level transformasi. |
-| Pengukuran | `tools/bench-runtime.mjs` mengukur ongkos runtime di Luau 0.739; `tools/run-sealed.mjs` menguji penolakan image yang diubah. |
 
-Angka nyata (Luau 0.739, `patterns.luau`, 15 run): artefak **17.1 KB → 15.7 KB**
-(raw → full), beban runtime **0.52x** (full 8.20 ms vs raw 15.81 ms — fixture
-yang sama sekali bukan loop panas). Untuk loop numerik ketat, biaya flattening
-turun dari **8.14x ke 6.48x** (loop `for i=1,20000 do total += i % 7 end`,
-15 run: raw 87.4 ms, pack 133.1 ms, full 566.7 ms; artefak 15 490 B → 14 105 B,
-image 271 B → 558 B). Masih mahal karena setiap blok tetap satu lompatan
-dispatch, tapi sekarang biayanya ~85% dari Stage 4 dengan obfuscation yang sama
-persis.
+Angka nyata (Luau 0.739, 15 run):
+
+| Ukuran | Stage 4 | Stage 5 | Stage 6 |
+| --- | --- | --- | --- |
+| Loop panas `for i=1,20000 do total += i % 7 end` | 8.14x | 6.48x | **1.64x** (raw 89.8 ms, full 146.8 ms) |
+| `patterns.luau` | 0.73x | 0.52x | **0.44x** (raw 12.39 ms, full 5.51 ms) |
+| `patterns2.luau` | — | — | **0.62x** (raw 13.89 ms, full 8.63 ms) |
+| Artefak loop panas | 15 490 B | 14 105 B | 13 924 B (image 422 B) |
+| Artefak `patterns` | 15 663 B | 15 611 B | 15 611 B (image 1 672 B) |
+
+Loop panas sekarang ~1.6x source, dari ~8x di Stage 4. Sisa biayanya bukan lagi
+hop dispatcher (itu tinggal satu per iterasi) melainkan interpretasi bytecode
+itu sendiri — setiap instruksi asli dibaca dari image dan dieksekusi oleh
+interpreter Luau, jadi batas bawahnya bukan 1.0x.
 
 Dua percobaan lain diukur lalu **dibatalkan** karena tidak lolos gerbang:
 menghapus `sync_cell` (8.83x, lebih lambat) dan mengangkat `top = cap` keluar
@@ -41,6 +66,15 @@ opcode runtime-only 256) juga ditinggalkan: opcode yang diserialisasi adalah
 satu byte, jadi nilai di atas 255 terpotong sebelum sampai ke verifier Rust.
 Kalau mau dicoba lagi, opcode harus didaftarkan di `bc.rs` lebih dulu, bukan
 disuntikkan di level flattener.
+
+Satu jalan buntu lain di Stage 6, dicatat supaya tidak diulang: **menyalin
+region loop apa adanya** (satu jendela verbatim, tanpa memecah per blok) memang
+memberi hasil tercepat — loop panas sempat 1.56x — tetapi urutan instruksi di
+dalam loop jadi identik dengan source, jadi obfuscation-nya melemah. Versi yang
+dipakai sekarang memecah region jadi blok dan mempermutasinya: ~1.64x, dan
+bentuk aslinya tidak lagi terbaca. Kalau performa suatu saat lebih penting
+daripada penyamaran, jalur verbatim itu tersedia di riwayat commit
+(`5797885`).
 
 Stage 3 memperkuat isi image dan memadatkan artefak:
 
@@ -189,9 +223,15 @@ ENC( opMap:51 | protoCount:u16 | proto* )       (body, additive keystream)
 
 ## Langkah berikutnya
 
-**Stage 6** — beban flattening pada loop panas masih ~6.5x. Kandidat berikutnya:
-superoperator resmi (opcode baru di `bc.rs` dengan encoding 16-bit, bukan
-disuntikkan dari flattener), atau loop-aware flattening yang mempertahankan
-back-edge sebagai satu blok/lompatan langsung alih-alih state check. Untuk
-aplikasi normal build default sudah 0.52x dari source. Opsi CLI (`--no-flatten`,
-`--no-pack`, `--no-integrity`, `qualcom bench`) sudah tersedia sejak Stage 4.
+**Stage 7** — loop panas sekarang ~1.6x, jadi yang tersisa adalah ongkos
+interpretasi per instruksi, bukan dispatch. Kandidat: superoperator resmi di
+`bc.rs` (opcode baru + encoding 16-bit, bukan disuntikkan dari flattener) untuk
+menggabungkan pola seperti `Mod`+`Add`+`Move` di badan loop, atau cache register
+lokal di runtime untuk mengurangi pembacaan tabel per instruksi.
+
+Catatan keamanan yang masih terbuka: region loop disalin verbatim per blok
+dengan urutan dipermutasi, tapi back-edge tetap satu `Jump` dan blok masuk loop
+tetap terlihat sebagai blok pertama. Pola loop-nya masih bisa dikenali pembaca
+yang tekun, meski isi dan urutan instruksinya tidak lagi cocok dengan source.
+Kalau prioritasnya penyamaran, langkah berikutnya adalah menyembunyikan
+back-edge (mis. lewat tabel target) dengan biaya sedikit performa.
