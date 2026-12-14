@@ -1,5 +1,4 @@
-local IMAGE = "UUlNRwJwypq+CHCFL33pTWtZNrp3vCj6lKyHWsxfnIQcMYcGgVioPoPJT8StARc3yQ2MekJ3NI9NeOEUeYhxg28SeOcY3j/BOJgGgMEOYuMlb2fJvqku7uFkYYvF0ildIapaoLcV1/cS47Ar2bC1sWWQdlBxY0aKxqcsAG/mQXGwQ8pLeZtvETT4aJo/xQ1EgThXlV8rYLnu1tiPnVjZB9PYSn+hsgtxWgqJH/93ZTLkYdIiERt02x8znCW8eLGOvJxC5YRboW5QhAZfyGG95kSH3ueYnI5QFtzXMiGfr16VMzp9sD07cJRolGisTRg7gi1+nA1Mo6APlQzDRNxi4LwMM8Cbx/3WESxI41BsbY5ryNCn1/7Bs3T6bpRmRjmLmD4q8bUSb/4rzQc2ck/rJOaHRSRQiNNhR0SDbrFTFlvCy1DbBi7/d8GTuLWjkCJKw0zGa+ISGeeQ8LRTpkjpD+AYIkRJYJ4hPB2eKNt7dZ64pDbQel0Pop+v7gKFKcr3" .. "BYcSSdjgL8p2MyhMpGPR+kyy3CAJvBsMDCIkXCTDoHCkPQpW4pH1wgEj4EkesiUuyPAqK+0NNk+wtYlc9ZVx8EVuArEB7WJXiKiYuAElqogVo573kYJLpYQRl876/Uxz0q4ZIPuc9w2Zn1BCbbPVV7xbGPjLhWPlHVLSmCR+IcWRrPZ6puaQ8PmzCGx2fS0FNxKOf3IlezjGcw"
-
+local IMAGE = "UUlNRwJwypq+CHCFL33pTWtZHrt3vBD8lKxvXMxfhIYcMW8IgViQQIPJN8atAf84yQ10fEJ3HJBNeMkWeYhZhW8SYOkY3ifDOJjxg9gKSeq1vicThGMX826zIETI0hFfIapCYvQYv/kS45gloe2gs2WQXlKBFGqPxqcUAm/CDa6zRDoTfJtXEzT4UJw7w/vcyxaEWqhiR8B6LIrxXgvECdPYMoGNhi9zXai78q92UsE7PPzwxh5b3R/1BPuLuJyPj5sqZ40Cx3JQhMBeSG10AEOFxulwF4IhVrm8MR+g8XJjdCVcrzof8oE1uG2sJf06AkUN2g1Mi3oKEA+TgNpJ3Lzgmt5nB7vYEPAxvU9lVQc96cWp19TLxYj6LJN2VTdjl0whCYgZXXcsnxBGf0+tMvCUPvhaksljGW1ncLElIVjOywr7AzHoS+Cfsbd1ihVb2SavZeIQ0wyY/pxIsDDfIbIfEmNJMq0iPx1YTd1/XXLarCPSeXbzoKKDAvyNKakG" .. "8qH6Jf3wLMxJNCBduju+80+ylkUXywPgCTEbdB3GgW+kFxpk7pGv0g8x2CMmuD4wwhIRKO0ASB2wtUSD+Z5Zym9o7LLbG05ZiJ+HhggrZa0VponRu3o1p145gdn6zzd21rPiLP3K3/LBr0tESLfNaNJbB/nJhUsPLV+0mvqLGN2Rh9p+puafAAav8GCEiiUHJSKrgXIdYzrGcxSsHqPhN3fy4qYVUUmx7YKrgijOjPL2Fu5v9np7AI4hMsZAx8kwZX3vgITQp77opGC5p5XUiA+wZjB0KbupQldc2PyToYRaLwzpOQRC+50RQN1L6x0XiTPfERLLvGUdJ6S8YG1yRAw2uumUKNdEQnLez/YKhTV2SIjVEcHE8U5XzEsXP0KPMP+16HwUl9UP3Ih13THNXnlT0VkwLtsXFFsngk5jGe2IZao+nnIJAcHERGWUjE0TjstGfY+H+bu/zT4wLKTyRnsmyqWH+Z9hYiX43R9kfTjtjsUZ2z41HDZidF1AgMlx" .. "11Kb9+cHPc8OCd6jaTLVa0WrNhkLHSt/NCS8eHovpbhnzJIjtMXPIaD/fYpgZT2MwlO7Zz2oO4sZ7uS7+zSCSvywlfMooJWpW5AgfBjGkFmIlzO1yA5jHCNIIBSARlHAszWCTUba/6P9FNhVn2XdLz6EX1GV1mvy/8g15L32KU/KiPoCCUKbfqc6kPHyPjWEVWAWTfQlhGkSY5P/aXUIdz0bckkr1S+ibFhIN/nylFLyRptOppCb8g5SxGansdp/HpNxjxt01HDKlAAyRCrlVIl5B+EmoLWTeWwbTHSgsQBVYGLnFAtkO3+vv051cmLX1Bd+Iw3HywAXZDqJyxqJ38Pi"
 local S = string
 local CONCAT = table.concat
 local FLOOR = math.floor
@@ -10,7 +9,6 @@ local CHAR = S.char
 local TOSTRING = tostring
 local ASSERT = assert
 local EXIT = error
-
 local OP_LOADCONST = 1
 local OP_LOADNIL = 2
 local OP_LOADBOOL = 3
@@ -58,635 +56,612 @@ local OP_NOP = 48
 local OP_SELECT = 49
 local OP_SELFGET = 50
 local OP_NEWCLOSURE = 51
-
 local OP_COUNT = 51
 local MAX_DEPTH = 400
 local ENV = _G
-
-
 local ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local DECODE = {}
 for i = 1, #ALPHABET do
-    DECODE[BYTE(ALPHABET, i)] = i - 1
+DECODE[BYTE(ALPHABET, i)] = i - 1
 end
-
 local function from_base64(text)
-    local out = {}
-    local length = #text
-    local index = 1
-    while index <= length do
-        local b0 = DECODE[BYTE(text, index)]
-        local b1 = DECODE[BYTE(text, index + 1)]
-        local b2 = DECODE[BYTE(text, index + 2)]
-        local b3 = DECODE[BYTE(text, index + 3)]
-        index = index + 4
-        if b0 and b1 then
-            local triple = b0 * 262144 + b1 * 4096 + (b2 or 0) * 64 + (b3 or 0)
-            out[#out + 1] = CHAR(FLOOR(triple / 65536) % 256)
-            if b2 then
-                out[#out + 1] = CHAR(FLOOR(triple / 256) % 256)
-            end
-            if b3 then
-                out[#out + 1] = CHAR(triple % 256)
-            end
-        end
-    end
-    return CONCAT(out)
+local out = {}
+local length = #text
+local index = 1
+while index <= length do
+local b0 = DECODE[BYTE(text, index)]
+local b1 = DECODE[BYTE(text, index + 1)]
+local b2 = DECODE[BYTE(text, index + 2)]
+local b3 = DECODE[BYTE(text, index + 3)]
+index = index + 4
+if b0 and b1 then
+local triple = b0 * 262144 + b1 * 4096 + (b2 or 0) * 64 + (b3 or 0)
+out[#out + 1] = CHAR(FLOOR(triple / 65536) % 256)
+if b2 then
+out[#out + 1] = CHAR(FLOOR(triple / 256) % 256)
 end
-
-
+if b3 then
+out[#out + 1] = CHAR(triple % 256)
+end
+end
+end
+return CONCAT(out)
+end
 local pos
 local data
-
 local function fail(message)
-    EXIT("qc: " .. message, 0)
+EXIT("qc: " .. message, 0)
 end
-
 local function u8()
-    local value = BYTE(data, pos)
-    pos = pos + 1
-    return value
+local value = BYTE(data, pos)
+pos = pos + 1
+return value
 end
-
 local function u16()
-    local lo = BYTE(data, pos)
-    local hi = BYTE(data, pos + 1)
-    pos = pos + 2
-    return lo + hi * 256
+local lo = BYTE(data, pos)
+local hi = BYTE(data, pos + 1)
+pos = pos + 2
+return lo + hi * 256
 end
-
 local function u32()
-    local value = BYTE(data, pos)
-        + BYTE(data, pos + 1) * 256
-        + BYTE(data, pos + 2) * 65536
-        + BYTE(data, pos + 3) * 16777216
-    pos = pos + 4
-    return value
+local value = BYTE(data, pos)
++ BYTE(data, pos + 1) * 256
++ BYTE(data, pos + 2) * 65536
++ BYTE(data, pos + 3) * 16777216
+pos = pos + 4
+return value
 end
-
 local function u64()
-    local lo = u32()
-    local hi = u32()
-    return lo, hi
+local lo = u32()
+local hi = u32()
+return lo, hi
 end
-
 local function take(length)
-    local chunk = S.sub(data, pos, pos + length - 1)
-    pos = pos + length
-    return chunk
+local chunk = S.sub(data, pos, pos + length - 1)
+pos = pos + length
+return chunk
 end
-
 local function decrypt(text, seed, key)
-    local x = seed % 4294967296
-    if x == 0 then
-        x = 0x9E3779B9
-    end
-    local k = key
-    local out = {}
-    local index = 1
-    local length = #text
-    while index <= length do
-        x = (x * 69069 + 1) % 4294967296
-        local word = (x + k + length) % 4294967296
-        k = (k * 65599 + 74) % 4294967296
-        for shift = 0, 3 do
-            local byte = BYTE(text, index + shift)
-            if byte then
-                local mask = FLOOR(word / (2 ^ (shift * 8))) % 256
-                out[#out + 1] = CHAR((byte - mask) % 256)
-            end
-        end
-        index = index + 4
-    end
-    return CONCAT(out)
+local x = seed % 4294967296
+if x == 0 then
+x = 0x9E3779B9
 end
-
+local k = key
+local out = {}
+local index = 1
+local length = #text
+while index <= length do
+x = (x * 69069 + 1) % 4294967296
+local word = (x + k + length) % 4294967296
+k = (k * 65599 + 74) % 4294967296
+for shift = 0, 3 do
+local byte = BYTE(text, index + shift)
+if byte then
+local mask = FLOOR(word / (2 ^ (shift * 8))) % 256
+out[#out + 1] = CHAR((byte - mask) % 256)
+end
+end
+index = index + 4
+end
+return CONCAT(out)
+end
 local function bits_to_number(lo, hi)
-    local sign = 1
-    if hi >= 2147483648 then
-        sign = -1
-        hi = hi - 2147483648
-    end
-    local exponent = FLOOR(hi / 1048576) % 2048
-    local mantissa = (hi % 1048576) * 4294967296 + lo
-    if exponent == 0 then
-        return sign * (mantissa / 2 ^ 52) * 2 ^ -1022
-    end
-    return sign * (1 + mantissa / 2 ^ 52) * 2 ^ (exponent - 1023)
+local sign = 1
+if hi >= 2147483648 then
+sign = -1
+hi = hi - 2147483648
 end
-
+local exponent = FLOOR(hi / 1048576) % 2048
+local mantissa = (hi % 1048576) * 4294967296 + lo
+if exponent == 0 then
+return sign * (mantissa / 2 ^ 52) * 2 ^ -1022
+end
+return sign * (1 + mantissa / 2 ^ 52) * 2 ^ (exponent - 1023)
+end
+local function cipher(text, key)
+local out = {}
+for i = 1, #text do
+local mixed = FLOOR(((key + i - 1) % 65536) * 1009 / 8) % 256
+out[i] = CHAR((BYTE(text, i) - mixed) % 256)
+end
+return CONCAT(out)
+end
 local function load_image(encoded)
-    local source = from_base64(encoded)
-    data = source
-    pos = 1
-    ASSERT(take(4) == "QIMG", "qc: bad image")
-    local version = u8()
-    if version ~= 2 then
-        fail("unsupported image version " .. TOSTRING(version))
-    end
-    local seed = u32()
-    local key_len = u8()
-    local key = 0
-    for _ = 1, key_len do
-        key = (key * 31 + u8()) % 4294967296
-    end
-    local body = decrypt(S.sub(source, pos), seed, key)
-    data = body
-    pos = 1
-
-    local inverse = {}
-    for canonical = 1, OP_COUNT do
-        inverse[u8()] = canonical
-    end
-    local proto_count = u16()
-
-    local protos = {}
-    for index = 1, proto_count do
-        local name_len = u8()
-        local proto = {
-            name = take(name_len),
-            nparams = u8(),
-            vararg = false,
-            nregs = 0,
-            consts = {},
-            children = {},
-            upvals = {},
-            ops = {},
-            a = {},
-            b = {},
-            c = {},
-            aux = {},
-        }
-        local flags = u8()
-        proto.vararg = flags % 2 == 1
-        proto.nregs = u8()
-
-        local const_count = u16()
-        for i = 1, const_count do
-            local tag = u8()
-            if tag == 0 then
-                proto.consts[i] = nil
-            elseif tag == 1 then
-                proto.consts[i] = false
-            elseif tag == 2 then
-                proto.consts[i] = true
-            elseif tag == 3 then
-                local lo = u32()
-                local hi = u32()
-                proto.consts[i] = bits_to_number(lo, hi)
-            else
-                proto.consts[i] = take(u16())
-            end
-        end
-
-        local child_count = u16()
-        for i = 1, child_count do
-            proto.children[i] = u16()
-        end
-
-        local upval_count = u8()
-        for i = 1, upval_count do
-            proto.upvals[i] = { in_stack = u8() == 1, index = u8() }
-        end
-
-        local code_count = u16()
-        local ops, A, B, C, aux = proto.ops, proto.a, proto.b, proto.c, proto.aux
-        for i = 1, code_count do
-            local op = inverse[u8()]
-            if op == nil then
-                fail("corrupt image")
-            end
-            ops[i] = op
-            A[i] = u8()
-            B[i] = u8()
-            C[i] = u8()
-            aux[i] = u8()
-            if op == OP_JUMP or op == OP_JUMPIFFALSE or op == OP_JUMPIFTRUE then
-                C[i] = B[i] + C[i] * 256
-            end
-        end
-        protos[index] = proto
-    end
-    return protos
+local source = from_base64(encoded)
+data = source
+pos = 1
+ASSERT(take(4) == "QIMG", "qc: bad image")
+local version = u8()
+if version ~= 2 then
+fail("unsupported image version " .. TOSTRING(version))
 end
-
-
+local seed = u32()
+local key_len = u8()
+local key = 0
+for _ = 1, key_len do
+key = (key * 31 + u8()) % 4294967296
+end
+local body = decrypt(S.sub(source, pos), seed, key)
+data = body
+pos = 1
+local inverse = {}
+for canonical = 1, OP_COUNT do
+inverse[u8()] = canonical
+end
+local proto_count = u16()
+local protos = {}
+for index = 1, proto_count do
+local name_len = u8()
+local proto = {
+name = take(name_len),
+nparams = u8(),
+vararg = false,
+nregs = 0,
+consts = {},
+children = {},
+upvals = {},
+ops = {},
+a = {},
+b = {},
+c = {},
+aux = {},
+}
+local flags = u8()
+proto.vararg = flags % 2 == 1
+proto.nregs = u8()
+proto.cap = u8()
+local const_count = u16()
+for i = 1, const_count do
+local tag = u8()
+if tag == 0 then
+proto.consts[i] = nil
+elseif tag == 1 then
+proto.consts[i] = false
+elseif tag == 2 then
+proto.consts[i] = true
+elseif tag == 3 then
+local lo = u32()
+local hi = u32()
+proto.consts[i] = bits_to_number(lo, hi)
+else
+local length = u16()
+proto.consts[i] = cipher(take(length), (seed + 0x51ED) % 4294967296)
+end
+end
+local child_count = u16()
+for i = 1, child_count do
+proto.children[i] = u16()
+end
+local upval_count = u8()
+for i = 1, upval_count do
+proto.upvals[i] = { in_stack = u8() == 1, index = u8() }
+end
+local code_count = u16()
+local ops, A, B, C, aux = proto.ops, proto.a, proto.b, proto.c, proto.aux
+for i = 1, code_count do
+local op = inverse[u8()]
+if op == nil then
+fail("corrupt image")
+end
+ops[i] = op
+A[i] = u8()
+B[i] = u8()
+C[i] = u8()
+aux[i] = u8()
+if op == OP_JUMP or op == OP_JUMPIFFALSE or op == OP_JUMPIFTRUE then
+C[i] = B[i] + C[i] * 256
+end
+end
+protos[index] = proto
+end
+return protos
+end
 local protos
 local depth = 0
-
-
 local function find_cell(frame, slot)
-    local open = frame.open
-    for i = 1, #open do
-        local entry = open[i]
-        if entry[1] == slot then
-            return entry[2]
-        end
-    end
-    local cell = { v = frame.r[slot] }
-    open[#open + 1] = { slot, cell }
-    return cell
+local open = frame.open
+for i = 1, #open do
+local entry = open[i]
+if entry[1] == slot then
+return entry[2]
 end
-
+end
+local cell = { v = frame.r[slot] }
+open[#open + 1] = { slot, cell }
+return cell
+end
 local function sync_cell(frame, slot, value)
-    local open = frame.open
-    for i = 1, #open do
-        local entry = open[i]
-        if entry[1] == slot then
-            entry[2].v = value
-            return
-        end
-    end
+local open = frame.open
+for i = 1, #open do
+local entry = open[i]
+if entry[1] == slot then
+entry[2].v = value
+return
 end
-
+end
+end
 local function close_cells(frame, from)
-    local open = frame.open
-    local kept = {}
-    for i = 1, #open do
-        local entry = open[i]
-        if entry[1] >= from then
-            entry[2].v = frame.r[entry[1]]
-        else
-            kept[#kept + 1] = entry
-        end
-    end
-    frame.open = kept
+local open = frame.open
+local kept = {}
+for i = 1, #open do
+local entry = open[i]
+if entry[1] >= from then
+entry[2].v = frame.r[entry[1]]
+else
+kept[#kept + 1] = entry
 end
-
+end
+frame.open = kept
+end
 local function dispatch(proto, ups, ...)
-    depth = depth + 1
-    if depth > MAX_DEPTH then
-        depth = depth - 1
-        fail("stack overflow")
-    end
-
-    local args = PACK(...)
-    local regs = {}
-    local nparams = proto.nparams
-    local arg_index = 1
-    for slot = 1, nparams do
-        if arg_index <= args.n then
-            regs[slot] = args[arg_index]
-            arg_index = arg_index + 1
-        end
-    end
-    local varargs = {}
-    if proto.vararg then
-        for i = arg_index, args.n do
-            varargs[#varargs + 1] = args[i]
-        end
-    end
-
-    local ops, A, B, C, consts, children, aux = proto.ops, proto.a, proto.b, proto.c, proto.consts, proto.children, proto.aux
-    local frame = { r = regs, open = {} }
-    local nregs = proto.nregs
-    local top = nregs
-    local pc = 1
-    local result
-
-    while true do
-        local op = ops[pc]
-        if op == nil then
-            result = {}
-            break
-        end
-        local a = A[pc]
-        local b = B[pc]
-        local c = C[pc]
-        local a1 = a + 1
-
-        if op == OP_LOADCONST then
-            local value = consts[b + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_MOVE then
-            local value = regs[b + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_LOADNIL then
-            regs[a1] = nil
-            sync_cell(frame, a1, nil)
-            pc = pc + 1
-        elseif op == OP_LOADBOOL then
-            local value = b ~= 0
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            pc = pc + 1
-        elseif op == OP_GETGLOBAL then
-            local value = ENV[consts[b + 1]]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_SETGLOBAL then
-            ENV[consts[b + 1]] = regs[a1]
-            pc = pc + 1
-        elseif op == OP_GETUPVAL then
-            local value = ups[b + 1].v
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_SETUPVAL then
-            ups[b + 1].v = regs[a1]
-            pc = pc + 1
-        elseif op == OP_GETINDEX then
-            local value = regs[b + 1][regs[c + 1]]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_GETCONS then
-            local value = regs[b + 1][consts[c + 1]]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_SETINDEX then
-            regs[b + 1][regs[c + 1]] = regs[a1]
-            pc = pc + 1
-        elseif op == OP_SETCONS then
-            regs[b + 1][consts[c + 1]] = regs[a1]
-            pc = pc + 1
-        elseif op == OP_NEWTABLE then
-            local value = {}
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_SELFGET then
-            local object = regs[b + 1]
-            local method = object[consts[c + 1]]
-            regs[a1] = method
-            regs[a1 + 1] = object
-            sync_cell(frame, a1, method)
-            sync_cell(frame, a1 + 1, object)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_ADD then
-            local value = regs[b + 1] + regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_SUB then
-            local value = regs[b + 1] - regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_MUL then
-            local value = regs[b + 1] * regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_DIV then
-            local value = regs[b + 1] / regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_IDIV then
-            local value = regs[b + 1] // regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_MOD then
-            local value = regs[b + 1] % regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_POW then
-            local value = regs[b + 1] ^ regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_CONCAT then
-            local value = regs[b + 1] .. regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_EQ then
-            local value = regs[b + 1] == regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_NE then
-            local value = regs[b + 1] ~= regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_LT then
-            local value = regs[b + 1] < regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_LE then
-            local value = regs[b + 1] <= regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_GT then
-            local value = regs[b + 1] > regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_GE then
-            local value = regs[b + 1] >= regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_AND then
-            local left = regs[b + 1]
-            local value = left and regs[c + 1] or left
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_OR then
-            local left = regs[b + 1]
-            local value = left or regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_NOT then
-            local value = not regs[b + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_NEG then
-            local value = -regs[b + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_LEN then
-            local value = #regs[b + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_SELECT then
-            local value = regs[a1]
-            if regs[b + 1] then
-                value = regs[c + 1]
-            end
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            pc = pc + 1
-        elseif op == OP_JUMP then
-            pc = c + 1
-        elseif op == OP_JUMPIFFALSE then
-            if not regs[a1] then
-                pc = c + 1
-            else
-                pc = pc + 1
-            end
-        elseif op == OP_JUMPIFTRUE then
-            if regs[a1] then
-                pc = c + 1
-            else
-                pc = pc + 1
-            end
-        elseif op == OP_CALL or op == OP_CALLMULTI then
-            local nresults = aux[pc]
-            local callee = regs[b + 1]
-            local arg_end
-            if c == 255 then
-                arg_end = (top > b + 1) and top or (b + 1)
-            else
-                arg_end = b + 1 + c
-            end
-            local call_args = {}
-            local arg_count = arg_end - (b + 1)
-            for i = 1, arg_count do
-                call_args[i] = regs[b + 1 + i]
-            end
-            local results = PACK(callee(UNPACK(call_args, 1, arg_count)))
-            local open = frame.open
-            for i = 1, #open do
-                local entry = open[i]
-                regs[entry[1]] = entry[2].v
-            end
-            local placed = nresults
-            if op == OP_CALLMULTI or c == 255 or nresults == 255 then
-                placed = results.n
-            end
-            for i = 1, placed do
-                regs[b + i] = results[i]
-            end
-            for i = placed + 1, results.n do
-                regs[b + i] = nil
-            end
-            top = b + placed
-            pc = pc + 1
-        elseif op == OP_RETURN then
-            local count = b
-            if count == 255 then
-                count = top - a
-            end
-            close_cells(frame, 1)
-            result = {}
-            for i = 1, count do
-                result[i] = regs[a + i]
-            end
-            break
-        elseif op == OP_RETURNONE then
-            close_cells(frame, 1)
-            result = { regs[a1] }
-            break
-        elseif op == OP_CLOSURE then
-            local child = protos[children[b + 1] + 1]
-            local upvals = {}
-            local descs = child.upvals
-            for i = 1, #descs do
-                local desc = descs[i]
-                if desc.in_stack then
-                    upvals[i] = find_cell(frame, desc.index + 1)
-                else
-                    upvals[i] = ups[desc.index + 1]
-                end
-            end
-            local closure = function(...)
-                return dispatch(child, upvals, ...)
-            end
-            regs[a1] = closure
-            sync_cell(frame, a1, closure)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_NEWCLOSURE then
-            local child = protos[aux[pc] + 1]
-            local upvals = {}
-            local descs = child.upvals
-            for i = 1, #descs do
-                local desc = descs[i]
-                if desc.in_stack then
-                    upvals[i] = find_cell(frame, desc.index + 1)
-                else
-                    upvals[i] = ups[desc.index + 1]
-                end
-            end
-            local closure = function(...)
-                return dispatch(child, upvals, ...)
-            end
-            regs[a1] = closure
-            sync_cell(frame, a1, closure)
-            top = nregs
-            pc = pc + 1
-        elseif op == OP_CLOSE then
-            close_cells(frame, a1)
-            pc = pc + 1
-        elseif op == OP_SETLIST then
-            local offset = aux[pc]
-            local target = regs[a1]
-            local count = c
-            if count == 255 then
-                count = top - b
-            end
-            for i = 1, count do
-                target[offset + i] = regs[b + i]
-            end
-            pc = pc + 1
-        elseif op == OP_GETVARARG then
-            local count = b
-            if count == 255 then
-                count = #varargs - c
-            end
-            local base = a1
-            for i = 1, count do
-                regs[base + i - 1] = varargs[c + i]
-            end
-            if b == 255 then
-                top = base + count - 1
-            end
-            pc = pc + 1
-        elseif op == OP_NOP then
-            pc = pc + 1
-        else
-            fail("unsupported opcode " .. TOSTRING(op - 1))
-        end
-    end
-
-    depth = depth - 1
-    return UNPACK(result, 1, #result)
+depth = depth + 1
+if depth > MAX_DEPTH then
+depth = depth - 1
+fail("stack overflow")
 end
-
+local args = PACK(...)
+local regs = {}
+local nparams = proto.nparams
+local arg_index = 1
+for slot = 1, nparams do
+if arg_index <= args.n then
+regs[slot] = args[arg_index]
+arg_index = arg_index + 1
+end
+end
+local varargs = {}
+if proto.vararg then
+for i = arg_index, args.n do
+varargs[#varargs + 1] = args[i]
+end
+end
+local ops, A, B, C, consts, children, aux = proto.ops, proto.a, proto.b, proto.c, proto.consts, proto.children, proto.aux
+local frame = { r = regs, open = {} }
+local nregs = proto.nregs
+local cap = proto.cap
+local top = cap
+local pc = 1
+local result
+while true do
+local op = ops[pc]
+if op == nil then
+result = {}
+break
+end
+local a = A[pc]
+local b = B[pc]
+local c = C[pc]
+local a1 = a + 1
+if op == OP_LOADCONST then
+local value = consts[b + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_MOVE then
+local value = regs[b + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_LOADNIL then
+regs[a1] = nil
+sync_cell(frame, a1, nil)
+pc = pc + 1
+elseif op == OP_LOADBOOL then
+local value = b ~= 0
+regs[a1] = value
+sync_cell(frame, a1, value)
+pc = pc + 1
+elseif op == OP_GETGLOBAL then
+local value = ENV[consts[b + 1]]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_SETGLOBAL then
+ENV[consts[b + 1]] = regs[a1]
+pc = pc + 1
+elseif op == OP_GETUPVAL then
+local value = ups[b + 1].v
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_SETUPVAL then
+ups[b + 1].v = regs[a1]
+pc = pc + 1
+elseif op == OP_GETINDEX then
+local value = regs[b + 1][regs[c + 1]]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_GETCONS then
+local value = regs[b + 1][consts[c + 1]]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_SETINDEX then
+regs[b + 1][regs[c + 1]] = regs[a1]
+pc = pc + 1
+elseif op == OP_SETCONS then
+regs[b + 1][consts[c + 1]] = regs[a1]
+pc = pc + 1
+elseif op == OP_NEWTABLE then
+local value = {}
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_SELFGET then
+local object = regs[b + 1]
+local method = object[consts[c + 1]]
+regs[a1] = method
+regs[a1 + 1] = object
+sync_cell(frame, a1, method)
+sync_cell(frame, a1 + 1, object)
+top = cap
+pc = pc + 1
+elseif op == OP_ADD then
+local value = regs[b + 1] + regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_SUB then
+local value = regs[b + 1] - regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_MUL then
+local value = regs[b + 1] * regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_DIV then
+local value = regs[b + 1] / regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_IDIV then
+local value = regs[b + 1] // regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_MOD then
+local value = regs[b + 1] % regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_POW then
+local value = regs[b + 1] ^ regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_CONCAT then
+local value = regs[b + 1] .. regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_EQ then
+local value = regs[b + 1] == regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_NE then
+local value = regs[b + 1] ~= regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_LT then
+local value = regs[b + 1] < regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_LE then
+local value = regs[b + 1] <= regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_GT then
+local value = regs[b + 1] > regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_GE then
+local value = regs[b + 1] >= regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_AND then
+local left = regs[b + 1]
+local value = left and regs[c + 1] or left
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_OR then
+local left = regs[b + 1]
+local value = left or regs[c + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_NOT then
+local value = not regs[b + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_NEG then
+local value = -regs[b + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_LEN then
+local value = #regs[b + 1]
+regs[a1] = value
+sync_cell(frame, a1, value)
+top = cap
+pc = pc + 1
+elseif op == OP_SELECT then
+local value = regs[a1]
+if regs[b + 1] then
+value = regs[c + 1]
+end
+regs[a1] = value
+sync_cell(frame, a1, value)
+pc = pc + 1
+elseif op == OP_JUMP then
+pc = c + 1
+elseif op == OP_JUMPIFFALSE then
+if not regs[a1] then
+pc = c + 1
+else
+pc = pc + 1
+end
+elseif op == OP_JUMPIFTRUE then
+if regs[a1] then
+pc = c + 1
+else
+pc = pc + 1
+end
+elseif op == OP_CALL or op == OP_CALLMULTI then
+local nresults = aux[pc]
+local callee = regs[b + 1]
+local arg_end
+if c == 255 then
+arg_end = (top > b + 1) and top or (b + 1)
+else
+arg_end = b + 1 + c
+end
+local call_args = {}
+local arg_count = arg_end - (b + 1)
+for i = 1, arg_count do
+call_args[i] = regs[b + 1 + i]
+end
+local results = PACK(callee(UNPACK(call_args, 1, arg_count)))
+local open = frame.open
+for i = 1, #open do
+local entry = open[i]
+regs[entry[1]] = entry[2].v
+end
+local placed = nresults
+if op == OP_CALLMULTI or c == 255 or nresults == 255 then
+placed = results.n
+end
+for i = 1, placed do
+regs[b + i] = results[i]
+end
+for i = placed + 1, results.n do
+regs[b + i] = nil
+end
+top = b + placed
+pc = pc + 1
+elseif op == OP_RETURN then
+local count = b
+if count == 255 then
+count = top - a
+end
+close_cells(frame, 1)
+result = {}
+for i = 1, count do
+result[i] = regs[a + i]
+end
+break
+elseif op == OP_RETURNONE then
+close_cells(frame, 1)
+result = { regs[a1] }
+break
+elseif op == OP_CLOSURE then
+local child = protos[children[b + 1] + 1]
+local upvals = {}
+local descs = child.upvals
+for i = 1, #descs do
+local desc = descs[i]
+if desc.in_stack then
+upvals[i] = find_cell(frame, desc.index + 1)
+else
+upvals[i] = ups[desc.index + 1]
+end
+end
+local closure = function(...)
+return dispatch(child, upvals, ...)
+end
+regs[a1] = closure
+sync_cell(frame, a1, closure)
+top = cap
+pc = pc + 1
+elseif op == OP_NEWCLOSURE then
+local child = protos[aux[pc] + 1]
+local upvals = {}
+local descs = child.upvals
+for i = 1, #descs do
+local desc = descs[i]
+if desc.in_stack then
+upvals[i] = find_cell(frame, desc.index + 1)
+else
+upvals[i] = ups[desc.index + 1]
+end
+end
+local closure = function(...)
+return dispatch(child, upvals, ...)
+end
+regs[a1] = closure
+sync_cell(frame, a1, closure)
+top = cap
+pc = pc + 1
+elseif op == OP_CLOSE then
+close_cells(frame, a1)
+pc = pc + 1
+elseif op == OP_SETLIST then
+local offset = aux[pc]
+local target = regs[a1]
+local count = c
+if count == 255 then
+count = top - b
+end
+for i = 1, count do
+target[offset + i] = regs[b + i]
+end
+pc = pc + 1
+elseif op == OP_GETVARARG then
+local count = b
+if count == 255 then
+count = #varargs - c
+end
+local base = a1
+for i = 1, count do
+regs[base + i - 1] = varargs[c + i]
+end
+if b == 255 then
+top = base + count - 1
+end
+pc = pc + 1
+elseif op == OP_NOP then
+pc = pc + 1
+else
+fail("unsupported opcode " .. TOSTRING(op - 1))
+end
+end
+depth = depth - 1
+return UNPACK(result, 1, #result)
+end
 protos = load_image(IMAGE)
 return dispatch(protos[1], {})

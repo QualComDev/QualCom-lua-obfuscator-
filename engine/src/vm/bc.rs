@@ -192,6 +192,9 @@ pub struct Proto {
     pub nparams: u32,
     pub vararg: bool,
     pub nregs: u32,
+    /// Register window visible to `top`-relative instructions. Equals `nregs`
+    /// normally; the flattener lowers it so its hidden registers stay private.
+    pub cap: u32,
     pub code: Vec<u32>,
     pub consts: Vec<Const>,
     /// Child protos (for `Closure`).
@@ -226,6 +229,7 @@ impl Proto {
             nparams: 0,
             vararg: false,
             nregs: 0,
+            cap: 0,
             code: Vec::new(),
             consts: Vec::new(),
             protos: Vec::new(),

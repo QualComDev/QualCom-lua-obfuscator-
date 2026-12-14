@@ -11,7 +11,7 @@
 -- The encrypted body uses a xorshift32 keystream seeded per build, and every
 -- canonical opcode is replaced by a build-specific byte (`opMap`).
 --
---   proto := name:u8-len+bytes | nparams:u8 | flags:u8 | nregs:u8
+--   proto := name:u8-len+bytes | nparams:u8 | flags:u8 | nregs:u8 | cap:u8
 --            constCount:u16 const*
 --            childCount:u16 u16*      (absolute 1-based proto index)
 --            upvalCount:u8 (inStack:u8 index:u8)*
@@ -207,6 +207,17 @@ local function bits_to_number(lo, hi)
     return sign * (1 + mantissa / 2 ^ 52) * 2 ^ (exponent - 1023)
 end
 
+-- Mirrors `cipher_bytes` in image.rs: strings are ciphered inside the image so
+-- a plaintext vocabulary never appears even after the keystream is peeled off.
+local function cipher(text, key)
+    local out = {}
+    for i = 1, #text do
+        local mixed = FLOOR(((key + i - 1) % 65536) * 1009 / 8) % 256
+        out[i] = CHAR((BYTE(text, i) - mixed) % 256)
+    end
+    return CONCAT(out)
+end
+
 local function load_image(encoded)
     local source = from_base64(encoded)
     data = source
@@ -253,6 +264,7 @@ local function load_image(encoded)
         local flags = u8()
         proto.vararg = flags % 2 == 1
         proto.nregs = u8()
+        proto.cap = u8()
 
         local const_count = u16()
         for i = 1, const_count do
@@ -268,7 +280,8 @@ local function load_image(encoded)
                 local hi = u32()
                 proto.consts[i] = bits_to_number(lo, hi)
             else
-                proto.consts[i] = take(u16())
+                local length = u16()
+                proto.consts[i] = cipher(take(length), (seed + 0x51ED) % 4294967296)
             end
         end
 
@@ -378,7 +391,11 @@ local function dispatch(proto, ups, ...)
     local ops, A, B, C, consts, children, aux = proto.ops, proto.a, proto.b, proto.c, proto.consts, proto.children, proto.aux
     local frame = { r = regs, open = {} }
     local nregs = proto.nregs
-    local top = nregs
+    -- Registers above `cap` belong to the control-flow dispatcher. Every
+    -- top-relative instruction is bounded by `cap`, so the hidden registers
+    -- never show up in a call, return, setlist or vararg window.
+    local cap = proto.cap
+    local top = cap
     local pc = 1
     local result
 
@@ -397,13 +414,13 @@ local function dispatch(proto, ups, ...)
             local value = consts[b + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_MOVE then
             local value = regs[b + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_LOADNIL then
             regs[a1] = nil
@@ -418,7 +435,7 @@ local function dispatch(proto, ups, ...)
             local value = ENV[consts[b + 1]]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_SETGLOBAL then
             ENV[consts[b + 1]] = regs[a1]
@@ -427,7 +444,7 @@ local function dispatch(proto, ups, ...)
             local value = ups[b + 1].v
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_SETUPVAL then
             ups[b + 1].v = regs[a1]
@@ -436,13 +453,13 @@ local function dispatch(proto, ups, ...)
             local value = regs[b + 1][regs[c + 1]]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_GETCONS then
             local value = regs[b + 1][consts[c + 1]]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_SETINDEX then
             regs[b + 1][regs[c + 1]] = regs[a1]
@@ -454,7 +471,7 @@ local function dispatch(proto, ups, ...)
             local value = {}
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_SELFGET then
             local object = regs[b + 1]
@@ -463,123 +480,123 @@ local function dispatch(proto, ups, ...)
             regs[a1 + 1] = object
             sync_cell(frame, a1, method)
             sync_cell(frame, a1 + 1, object)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_ADD then
             local value = regs[b + 1] + regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_SUB then
             local value = regs[b + 1] - regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_MUL then
             local value = regs[b + 1] * regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_DIV then
             local value = regs[b + 1] / regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_IDIV then
             local value = regs[b + 1] // regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_MOD then
             local value = regs[b + 1] % regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_POW then
             local value = regs[b + 1] ^ regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_CONCAT then
             local value = regs[b + 1] .. regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_EQ then
             local value = regs[b + 1] == regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_NE then
             local value = regs[b + 1] ~= regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_LT then
             local value = regs[b + 1] < regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_LE then
             local value = regs[b + 1] <= regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_GT then
             local value = regs[b + 1] > regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_GE then
             local value = regs[b + 1] >= regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_AND then
             local left = regs[b + 1]
             local value = left and regs[c + 1] or left
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_OR then
             local left = regs[b + 1]
             local value = left or regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_NOT then
             local value = not regs[b + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_NEG then
             local value = -regs[b + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_LEN then
             local value = #regs[b + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_SELECT then
             local value = regs[a1]
@@ -669,7 +686,7 @@ local function dispatch(proto, ups, ...)
             end
             regs[a1] = closure
             sync_cell(frame, a1, closure)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_NEWCLOSURE then
             local child = protos[aux[pc] + 1]
@@ -688,7 +705,7 @@ local function dispatch(proto, ups, ...)
             end
             regs[a1] = closure
             sync_cell(frame, a1, closure)
-            top = nregs
+            top = cap
             pc = pc + 1
         elseif op == OP_CLOSE then
             close_cells(frame, a1)

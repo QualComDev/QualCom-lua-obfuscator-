@@ -148,6 +148,9 @@ impl Vm {
             return Err(Value::str("stack overflow"));
         }
         let mut regs: Vec<Option<Value>> = std::vec![None; proto.nregs as usize];
+        // Top-relative instructions are bounded by `cap` (equals `nregs`
+        // unless the flattener hid registers above it).
+        let frame_top = proto.cap.min(proto.nregs) as usize;
         let mut arg_index = 0usize;
         for slot in 0..proto.nparams as usize {
             if arg_index < args.len() {
@@ -162,7 +165,7 @@ impl Vm {
                 arg_index += 1;
             }
         }
-        let top = regs.len();
+        let top = frame_top;
         let mut frame = Frame {
             proto,
             upvals,
@@ -190,6 +193,7 @@ impl Vm {
     }
 
     fn execute(&mut self, frame: &mut Frame) -> VmResult<Vec<Value>> {
+        let frame_top = frame.proto.cap.min(frame.proto.nregs) as usize;
         loop {
             if frame.pc >= frame.proto.code.len() {
                 return Ok(Vec::new());
@@ -210,7 +214,7 @@ impl Vm {
             trace!("  pc={} {:?} a={} b={} c={}", frame.pc - 1, op, a, b, c);
             match op {
                 Op::LoadConst => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     frame.set_reg(a, frame.proto.consts[b as usize].to_value());
                 }
                 Op::LoadNil => {
@@ -219,13 +223,13 @@ impl Vm {
                 }
                 Op::LoadBool => frame.set_reg(a, Value::Bool(b != 0)),
                 Op::Move => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let value = reg(b);
                     frame.set_reg(a, value.clone());
                     trace!("    move {} <- {} = {}", a, b, value.type_name());
                 }
                 Op::GetGlobal => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let key = frame.proto.consts[b as usize].to_value();
                     let value = self.index_global(&key)?;
                     frame.set_reg(a, value);
@@ -236,7 +240,7 @@ impl Vm {
                     self.set_global(&key, value)?;
                 }
                 Op::GetUpval => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let cell = frame.upvals[b as usize].clone();
                     let value = cell.borrow().clone();
                     frame.set_reg(a, value);
@@ -247,7 +251,7 @@ impl Vm {
                     *cell.borrow_mut() = value;
                 }
                 Op::GetIndex | Op::GetCons => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let target = reg(b);
                     let key = if op == Op::GetCons {
                         frame.proto.consts[c as usize].to_value()
@@ -258,7 +262,7 @@ impl Vm {
                     frame.set_reg(a, value);
                 }
                 Op::SetIndex | Op::SetCons => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let target = reg(b);
                     let key = if op == Op::SetCons {
                         frame.proto.consts[c as usize].to_value()
@@ -269,7 +273,7 @@ impl Vm {
                     self.assign(&target, key, value, 0)?;
                 }
                 Op::NewTable => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let mut table = Table::new();
                     table.array.reserve(b as usize);
                     frame.set_reg(a, Value::Table(Rc::new(std::cell::RefCell::new(table))));
@@ -376,26 +380,26 @@ impl Vm {
                     }
                 }
                 Op::Add | Op::Sub | Op::Mul | Op::Div | Op::IDiv | Op::Mod | Op::Pow => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let value = self.arith(op, &reg(b), &reg(c))?;
                     frame.set_reg(a, value);
                 }
                 Op::Concat => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let value = self.concat(&reg(b), &reg(c))?;
                     frame.set_reg(a, value);
                 }
                 Op::Eq | Op::Ne | Op::Lt | Op::Le | Op::Gt | Op::Ge => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let value = self.compare(op, &reg(b), &reg(c))?;
                     frame.set_reg(a, Value::Bool(value));
                 }
                 Op::Not => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     frame.set_reg(a, Value::Bool(!reg(b).truthy()));
                 }
                 Op::Neg => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let value = reg(b);
                     match self.to_number(&value) {
                         Some(n) => frame.set_reg(a, Value::Num(-n)),
@@ -409,7 +413,7 @@ impl Vm {
                     }
                 }
                 Op::Len => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let value = reg(b);
                     let result = match &value {
                         Value::Str(s) => Value::Num(s.len() as f64),
@@ -422,7 +426,7 @@ impl Vm {
                     frame.set_reg(a, result);
                 }
                 Op::NewClosure => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let child = frame.proto.code.get(frame.pc).copied().unwrap_or(0) as usize;
                     frame.pc += 1;
                     let child_proto = self.protos[child].clone();
@@ -443,7 +447,7 @@ impl Vm {
                     frame.set_reg(a, Value::Func(closure));
                 }
                 Op::Closure => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     // Proto references are absolute program indices.
                     trace!("    closure children={:?} b={}", frame.proto.protos, b);
                     let child = frame.proto.protos[b as usize] as usize;
@@ -492,7 +496,7 @@ impl Vm {
                     }
                 }
                 Op::And | Op::Or => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let left = reg(b);
                     let value = if op == Op::And {
                         if left.truthy() { reg(c) } else { left }
@@ -504,7 +508,7 @@ impl Vm {
                     frame.set_reg(a, value);
                 }
                 Op::SelfGet => {
-                    frame.top = frame.regs.len();
+                    frame.top = frame_top;
                     let object = reg(b);
                     let key = frame.proto.consts[c as usize].to_value();
                     let method = self.index(&object, &key, 0)?;
@@ -896,6 +900,7 @@ pub fn clone_proto(proto: &Proto) -> Proto {
         nparams: proto.nparams,
         vararg: proto.vararg,
         nregs: proto.nregs,
+        cap: proto.cap,
         code: proto.code.clone(),
         consts: proto.consts.clone(),
         protos: proto.protos.clone(),

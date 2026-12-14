@@ -821,6 +821,20 @@ fn run_build(input: &[u8], json: &mut Json, verify: bool) {
         Ok(text) => text.parse::<u32>().unwrap_or(1),
         Err(_) => crate::bytes::fnv1a(input) as u32,
     };
+    // ---- stage 3: control-flow flattening ------------------------------
+    let mut program = program;
+    let mut flattened = 0usize;
+    let mut overhead = 0usize;
+    if std::env::var("QC_FLATTEN").map(|v| v != "0").unwrap_or(true) {
+        for (index, proto) in program.protos.iter_mut().enumerate() {
+            let proto_seed = seed ^ (index as u32).wrapping_mul(0x9e37_79b9);
+            if let Some(report) = crate::vm::flatten::flatten(proto, proto_seed) {
+                flattened += 1;
+                overhead += report.overhead;
+            }
+        }
+    }
+
     let options = crate::vm::image::ImageOptions::new(seed);
     let image = crate::vm::image::encode(&program.protos, &options);
     let source = crate::vm::image::render_module_text(RUNTIME_TEMPLATE, &image);
@@ -838,6 +852,10 @@ fn run_build(input: &[u8], json: &mut Json, verify: bool) {
     }
     json.key("instructions").uint(instructions as u64);
     json.key("functions").uint(program.protos.len() as u64);
+    json.key("flattened");
+    json.uint(flattened as u64);
+    json.key("flattenOverhead");
+    json.uint(overhead as u64);
 
     if verify {
         // Execute the *image* through the Rust decoder + the same kind of

@@ -8,7 +8,17 @@ Engine ditulis dengan **Rust tanpa dependency** (hanya `std`/`core`), jadi bisa
 dikompilasi ke native (CLI, verifikasi) maupun nanti ke `wasm32` untuk dipakai
 dari Node tanpa toolchain tambahan.
 
-## Status: Stage 2 selesai
+## Status: Stage 3 selesai
+
+Stage 3 memperkuat isi image dan memadatkan artefak:
+
+| Bagian | Isi |
+| --- | --- |
+| Cipher string per build | `engine/src/vm/image.rs` — setiap konstanta string, dan nama proto bila dipertahankan, dienkripsi dengan cipher aditif per build (kunci = `seed + salt`). Tidak ada literal source yang tersisa sebagai plaintext, bahkan setelah keystream body dilepas. |
+| Control-flow flattening | `engine/src/vm/flatten.rs` — badan fungsi dipecah jadi blok, dipermutasi, dan tiap blok menulis state berikutnya ke tabel tersembunyi; dispatch lewat satu titik `GetCons`/`JumpIfFalse` sehingga urutan asli instruksi hilang. Nomor state = tangga acak yang di-shuffle per build. |
+| Register tersembunyi | Proto mendapat field `cap`: register dispatcher ditaruh di atas `cap`, dan setiap instruksi yang membaca sampai `top` dibatasi `cap`, jadi register tersembunyi tidak pernah bocor ke panggilan/return/`setlist`/vararg. |
+| Packaging (minify) | `engine/src/vm/image.rs::minify` — komentar, indentasi, dan baris kosong dibuang dari modul yang dikirim (20.9 KB → 15.4 KB untuk fixture `basics`). |
+| Gerbang penerimaan | Lapis uji baru di `test/run.js`: setiap fixture wajib mem-flatten minimal satu fungsi dan wajib menghasilkan output yang identik dengan build `QC_FLATTEN=0`. |
 
 Stage 2 menghasilkan **artefak yang benar-benar dikirim**: source Luau yang
 isinya hanya satu string base64 terenkripsi (image bytecode) plus interpreter
@@ -51,7 +61,8 @@ engine/                  engine Rust (crate `qc-engine`, zero dependency)
     interpreter.rs       mesin eksekusi
     stdlib.rs            pustaka standar native
     value.rs ops.rs      nilai, tabel, format angka ala Luau
-    image.rs             serializer image + base64 + keystream + decoder
+    image.rs             serializer image + base64 + keystream + cipher + minify
+    flatten.rs           control-flow flattening (dispatcher + block shuffle)
     runtime.luau         interpreter Luau yang dikirim bersama image
 bin/qualcom.js           CLI Node (wrapper tipis di atas binary Rust)
 test/run.js              test suite 3 lapis
@@ -86,6 +97,7 @@ Debug:
 
 - `QC_DUMP=1` — dump bytecode hasil compiler
 - `QC_TRACE=1` — trace eksekusi VM (butuh build `--features trace`)
+- `QC_FLATTEN=0` — matikan control-flow flattening (pembanding A/B)
 
 ## Format bytecode
 
@@ -122,14 +134,17 @@ ENC( opMap:51 | protoCount:u16 | proto* )       (body, additive keystream)
   Luau menghasilkan urutan byte yang identik dengan Rust.
 - Setiap instruksi = 5 byte: `op | a | b | c | aux`; lompatan menyimpan target
   absolut (0-based) pada indeks instruksi, bukan offset byte.
-- Nama proto dibuang; konstanta ber-tag `0 nil | 1 false | 2 true |
+- Konstanta string dan (bila ada) nama proto disimpan terenkripsi dengan cipher
+  aditif per build; konstanta ber-tag `0 nil | 1 false | 2 true |
   3 f64(lo,hi) | 4 u16-len + bytes`; f64 direkonstruksi dari dua u32 dengan
   mantissa integer 52-bit supaya tidak ada pembulatan.
-- Artefak akhir tidak memuat komentar sama sekali; payload base64 dipecah ke
-  literal 512 karakter yang disambung.
+- `cap` per proto membatasi jendela `top`, sehingga register dispatcher hasil
+  flattening tidak pernah terlihat oleh instruksi multi-value.
+- Artefak akhir melewati `minify`: komentar, indentasi, dan baris kosong dibuang;
+  payload base64 dipecah ke literal 512 karakter yang disambung.
 
 ## Langkah berikutnya
 
-**Stage 3** — memperkuat isi image: cipher nama/konstanta string per build,
-kontrol-flow flattening, lalu packaging (Minify/Macro). Runtime Luau sudah
-menjadi tempat mendarat semua transformasi itu.
+**Stage 4** — packaging tingkat lanjut (makro/variadic dispatch, ukuran artefak),
+profil kecepatan runtime Luau, dan opsi CLI untuk memilih intensitas transformasi
+(mis. `--no-flatten`, `--polymorphic`). Stage 3 sudah mendarat di runtime Luau.

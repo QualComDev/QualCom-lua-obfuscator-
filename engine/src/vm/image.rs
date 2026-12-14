@@ -58,6 +58,35 @@ impl ImageOptions {
     }
 }
 
+/// Per-build byte cipher (the runtime's `cipher` mirrors this exactly).
+///
+/// Everything stays below 2^24, so the same arithmetic is exact in a double:
+/// the Luau side performs the identical computation.
+fn cipher_byte(value: u8, key: u32, index: usize) -> u8 {
+    let folded = (key as u64 + index as u64) % 65536;
+    let mixed = ((folded * 1009) >> 3) & 0xff;
+    value.wrapping_add(mixed as u8)
+}
+
+/// `+` instead of `^`: Luau has no bitwise operators, and both sides must agree.
+pub fn cipher_bytes(input: &[u8], seed: u32, salt: u32) -> Vec<u8> {
+    let key = seed.wrapping_add(salt);
+    let mut out = Vec::with_capacity(input.len());
+    for (index, byte) in input.iter().enumerate() {
+        out.push(cipher_byte(*byte, key, index));
+    }
+    out
+}
+
+pub fn uncipher_bytes(input: &[u8], seed: u32, salt: u32) -> Vec<u8> {
+    let key = seed.wrapping_add(salt);
+    let mut out = Vec::with_capacity(input.len());
+    for (index, byte) in input.iter().enumerate() {
+        out.push(byte.wrapping_sub(cipher_byte(0, key, index)));
+    }
+    out
+}
+
 /// Builds the raw (un-encoded) image bytes.
 pub fn encode(protos: &[Proto], options: &ImageOptions) -> Vec<u8> {
     let mut body = Vec::new();
@@ -72,12 +101,15 @@ pub fn encode(protos: &[Proto], options: &ImageOptions) -> Vec<u8> {
             body.push(0u8);
         } else {
             let name = proto.name.as_bytes();
-            body.push(name.len().min(255) as u8);
-            body.extend_from_slice(&name[..name.len().min(255)]);
+            let name = &name[..name.len().min(255)];
+            body.push(name.len() as u8);
+            body.extend_from_slice(&cipher_bytes(name, options.seed, 0x2f1b));
         }
         body.push(proto.nparams.min(255) as u8);
         body.push(if proto.vararg { 1 } else { 0 });
         body.push(proto.nregs.min(255) as u8);
+        // `cap` hides the dispatcher's registers from top-relative windows.
+        body.push(proto.cap.min(255) as u8);
 
         // constants
         push_u16(&mut body, proto.consts.len());
@@ -93,10 +125,12 @@ pub fn encode(protos: &[Proto], options: &ImageOptions) -> Vec<u8> {
                     push_u32(&mut body, (bits >> 32) as usize);
                 }
                 Const::Str(text) => {
+                    // Strings are ciphered per build: a run of plain literals in
+                    // the image would otherwise reveal the script's vocabulary.
                     body.push(4);
                     let bytes = text.as_bytes();
                     push_u16(&mut body, bytes.len());
-                    body.extend_from_slice(bytes);
+                    body.extend_from_slice(&cipher_bytes(bytes, options.seed, 0x51ed));
                 }
             }
         }
@@ -292,9 +326,10 @@ pub fn base64_encode(input: &[u8]) -> String {
 
 /// Renders the shipped module: the runtime template with the payload spliced in.
 ///
-/// The image is chunked into several concatenated literals so no single huge
-/// line appears in the output and the payload can be re-wrapped easily.
-/// Text form of the module (what actually gets shipped).
+/// The image is chunked into several concatenated literals, so no single huge
+/// line appears in the output and the payload can be re-wrapped easily. The
+/// result is passed through [`minify`] — the shipped text is *packaging*, and a
+/// short artifact is both faster to load and harder to skim.
 pub fn render_module_text(template: &str, image: &[u8]) -> String {
     let encoded = base64_encode(image);
     let mut payload = String::from("\"");
@@ -306,21 +341,63 @@ pub fn render_module_text(template: &str, image: &[u8]) -> String {
     }
     payload.push('"');
     let module = template.replace("__QC_IMAGE__", &payload);
-    strip_comment_lines(&module)
+    minify(&module)
 }
 
-/// Drops full-line `--` comments from the shipped module: they document the
-/// image format and would hand an attacker a map of the packaging.
-fn strip_comment_lines(source: &str) -> String {
-    let mut out = String::new();
+/// Packaging step: drops every comment, all indentation, blank lines and runs of
+/// redundant spaces.
+///
+/// Line breaks are preserved on purpose. Joining lines would need full
+/// statement-level knowledge (`a = b` followed by `(f)()` is a call, not two
+/// statements), and the gain over this pass is a few hundred bytes.
+pub fn minify(source: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut kept = 0usize;
     for line in source.lines() {
-        if line.trim_start().starts_with("--") {
+        let line = strip_comment(line);
+        let line = line.trim();
+        if line.is_empty() {
             continue;
         }
+        if kept > 0 {
+            out.push('\n');
+        }
         out.push_str(line);
-        out.push('\n');
+        kept += 1;
     }
-    out.trim_start_matches('\n').to_string()
+    out.push('\n');
+    out
+}
+
+/// Removes a trailing `--` comment from one line, leaving string contents alone.
+///
+/// The shipped runtime is written by us, so a simple scanner over quotes is
+/// enough: it knows about single/double quotes and escapes.
+fn strip_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut index = 0usize;
+    let mut quote = 0u8;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if quote != 0 {
+            if byte == b'\\' {
+                index += 2;
+                continue;
+            }
+            if byte == quote {
+                quote = 0;
+            }
+            index += 1;
+            continue;
+        }
+        match byte {
+            b'"' | b'\'' => quote = byte,
+            b'-' if bytes.get(index + 1) == Some(&b'-') => return &line[..index],
+            _ => {}
+        }
+        index += 1;
+    }
+    line
 }
 
 /// Compile-time budget guard: a u16 code count per proto.
@@ -421,15 +498,17 @@ pub fn decode(image: &[u8]) -> Result<Vec<Proto>, String> {
     let mut protos = Vec::with_capacity(proto_count);
     for _ in 0..proto_count {
         let name_len = reader.u8()? as usize;
-        let name = Str::from_bytes(reader.take(name_len)?);
+        let name = Str::from_bytes(&uncipher_bytes(reader.take(name_len)?, seed, 0x2f1b));
         let nparams = reader.u8()? as u32;
         let flags = reader.u8()?;
         let nregs = reader.u8()? as u32;
+        let cap = reader.u8()? as u32;
         let mut proto = Proto::new("stripped");
         proto.name = name;
         proto.nparams = nparams;
         proto.vararg = flags % 2 == 1;
         proto.nregs = nregs;
+        proto.cap = cap;
 
         let const_count = reader.u16()?;
         for _ in 0..const_count {
@@ -444,7 +523,8 @@ pub fn decode(image: &[u8]) -> Result<Vec<Proto>, String> {
                 }
                 _ => {
                     let length = reader.u16()?;
-                    Const::Str(Str::from_bytes(reader.take(length)?))
+                    let plain = uncipher_bytes(reader.take(length)?, seed, 0x51ed);
+                    Const::Str(Str::from_bytes(&plain))
                 }
             });
         }
@@ -618,6 +698,37 @@ mod roundtrip_tests {
             assert_eq!(a.protos, b.protos);
             assert_eq!(a.consts.len(), b.consts.len());
             assert_eq!(a.upvals.len(), b.upvals.len());
+            assert_eq!(a.cap, b.cap, "cap differs");
+            for (x, y) in a.consts.iter().zip(b.consts.iter()) {
+                match (x, y) {
+                    (Const::Str(p), Const::Str(q)) => assert_eq!(p.as_bytes(), q.as_bytes()),
+                    (Const::Num(p), Const::Num(q)) => assert_eq!(p, q),
+                    (Const::Bool(p), Const::Bool(q)) => assert_eq!(p, q),
+                    (Const::Nil, Const::Nil) => {}
+                    _ => panic!("constant kind changed"),
+                }
+            }
+        }
+    }
+
+    /// The string cipher runs per build, so no literal of the source may survive
+    /// verbatim anywhere in the emitted image.
+    #[test]
+    fn strings_are_ciphered() {
+        let mut proto = Proto::new("main");
+        proto.nregs = 2;
+        proto.cap = 2;
+        proto
+            .consts
+            .push(Const::Str(Str::from_str("PLAYER_HIDDEN_STRING")));
+        proto.code.push(16 | (1 << 16));
+        for seed in [1u32, 0xdead_beef, 0x1234_5678] {
+            let image = encode(&[crate::vm::interpreter::clone_proto(&proto)], &ImageOptions::new(seed));
+            let needle = b"PLAYER_HIDDEN_STRING";
+            assert!(
+                !image.windows(needle.len()).any(|window| window == needle),
+                "plaintext string survived in the image (seed {seed})"
+            );
         }
     }
 }

@@ -9,7 +9,11 @@
 //   3. packed image round-trip       (`qc-engine verify-build`: the serialized,
 //                                     encrypted image decodes back and runs)
 //   4. differential behaviour        (tools/diff-luau.mjs against Luau 0.739)
-//   5. shipped artifact behaviour    (tools/run-obfuscated.mjs: the emitted
+//   5. stage-3 transforms            (flattening + per-build string cipher: every
+//                                     fixture must flatten at least one function
+//                                     and keep the very same output with the
+//                                     transform switched off)
+//   6. shipped artifact behaviour    (tools/run-obfuscated.mjs: the emitted
 //                                     Luau module runs in Luau 0.739 and must
 //                                     print exactly what the source prints)
 //
@@ -75,6 +79,28 @@ for (const file of files) {
   const payload = engine('verify-build', file);
   const detail = payload.error ?? payload.verifyError;
   report(Boolean(payload.ok && !payload.verifyError), file.replace(`${ROOT}/`, ''), detail);
+}
+
+console.log('\nstage 3: flattening + cipher vs the same build without it');
+for (const file of files) {
+  const on = engine('verify-build', file);
+  const off = spawnSync(BINARY, ['verify-build', file], {
+    encoding: 'utf8',
+    maxBuffer: 1 << 26,
+    env: { ...process.env, QC_FLATTEN: '0' },
+  });
+  let plain;
+  try {
+    plain = JSON.parse(off.stdout);
+  } catch {
+    plain = { ok: false };
+  }
+  const same = JSON.stringify(on.output) === JSON.stringify(plain.output);
+  let detail;
+  if (!on.ok || on.verifyError) detail = `flattened build failed: ${on.verifyError ?? on.error}`;
+  else if (!(on.flattened > 0)) detail = 'no function was flattened';
+  else if (!same) detail = `output differs: ${JSON.stringify(on.output)} vs ${JSON.stringify(plain.output)}`;
+  report(Boolean(on.ok && !on.verifyError && on.flattened > 0 && same), file.replace(`${ROOT}/`, ''), detail);
 }
 
 if (!process.argv.includes('--no-diff')) {

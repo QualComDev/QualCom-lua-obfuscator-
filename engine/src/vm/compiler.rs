@@ -104,6 +104,7 @@ impl<'a> Compiler<'a> {
         let state = compiler.stack.pop().unwrap();
         let mut proto = state.proto;
         proto.nregs = proto.nregs.max(1);
+        proto.cap = proto.nregs;
         proto.upvals = Vec::new();
         compiler.protos[0] = proto;
         Ok(Program {
@@ -1010,6 +1011,7 @@ impl<'a> Compiler<'a> {
                 name: Str::from_str(&format!("v{}", i)),
             })
             .collect();
+        proto.cap = proto.nregs.max(1);
         // `Closure` refers to a 0-based index into this function's children;
         // the function's own `children` list is finalised by the parent call. 
         self.protos[proto_index as usize] = proto;
@@ -1400,8 +1402,10 @@ impl<'a> Compiler<'a> {
             let arg_slot = self.alloc_tmp();
             if i + 1 == args.len() && last_multi {
                 self.compile_multi(*arg, arg_slot)?;
-                let nargs = self.tmp_base() - (slot + 1);
-                self.emit(Op::CallMulti, 0, slot, nargs);
+                // `compile_multi` leaves `top` just past the produced values, so
+                // the call reads its arguments up to `top` (C = 255) instead of
+                // a compile-time count that cannot know how many they are.
+                self.emit(Op::CallMulti, 0, slot, 255);
                 self.emit_aux(255);
                 self.state().tmp_base = outer;
                 return Ok(());

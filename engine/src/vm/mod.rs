@@ -6,6 +6,7 @@
 
 pub mod bc;
 pub mod compiler;
+pub mod flatten;
 pub mod image;
 pub mod interpreter;
 pub mod ops;
