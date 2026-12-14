@@ -28,13 +28,20 @@
 use crate::vm::bc::{self, Op, Proto};
 use std::vec::Vec;
 
-/// Hidden registers the dispatcher needs (`rng`, `state`, `table`).
+/// Hidden registers the table dispatcher needs (`state`, `table`, `scratch`).
 const HIDDEN: u32 = 3;
+/// Hidden registers the compact dispatcher needs (`state`, `scratch`).
+const COMPACT_HIDDEN: u32 = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// State-machine flattening (strongest).
+    /// State-machine flattening through a hidden table (strongest, and the
+    /// slower of the two dispatchers).
     Dispatcher,
+    /// Chained `if` dispatch on a hidden register. One branch per block, no
+    /// table traffic, so it costs much less per hop while still removing the
+    /// original block order.
+    Compact,
     /// Block permutation with explicit jumps (used when a function relies on
     /// `top`-relative call windows the dispatcher could disturb).
     Shuffle,
@@ -48,10 +55,29 @@ pub struct Report {
 }
 
 /// Flattens `proto` in place. Returns `None` when the function is left as-is.
+/// Decides which dispatcher a function gets.
+///
+/// Small functions use the compact chain: the per-hop saving matters there
+/// (a loop body can be a handful of blocks) while the weaker hiding is
+/// negligible on a function this size. Large functions keep the table-driven
+/// state machine, where a long block chain would cost more than it hides.
+const COMPACT_MAX_BLOCKS: usize = 64;
+
 /// Flattens one prototype in place. Returns `None` when the function's shape
 /// makes the dispatcher unusable, in which case the caller keeps it as is.
 pub fn flatten(proto: &mut Proto, seed: u32) -> Option<Report> {
     if let Some(plan) = Plan::build(proto, true) {
+        // `QC_FLATTEN_MODE=table|chain` pins the dispatcher so the two can be
+        // benchmarked against each other; otherwise size picks one.
+        let forced = std::env::var("QC_FLATTEN_MODE").unwrap_or_default();
+        let compact = match forced.as_str() {
+            "table" => false,
+            "chain" => true,
+            _ => plan.blocks.len() <= COMPACT_MAX_BLOCKS,
+        };
+        if compact {
+            return Some(plan.emit_compact(proto, seed));
+        }
         return Some(plan.emit(proto, seed));
     }
     let plan = Plan::build(proto, false)?;
@@ -372,6 +398,93 @@ impl Plan {
 }
 
 impl Plan {
+    /// Flattens with a chained `if` dispatcher.
+    ///
+    /// Layout:
+    ///   `LoadConst state, k0`            (entry state)
+    ///   `LOAD: Eq tmp, state, k_i`       one check per block, in shuffled order
+    ///         `JumpIfFalse tmp -> next`
+    ///         <block body>               ends by writing the next state + `Jump LOAD`
+    ///   `done:`
+    ///
+    /// Unlike the table-driven dispatcher this needs two hidden registers only,
+    /// so a `Num` load and a register compare are the whole dispatch cost.
+    fn emit_compact(self, proto: &mut Proto, seed: u32) -> Report {
+        let base = proto.nregs;
+        // Registers above `base` are hidden from every top-relative window.
+        proto.cap = base;
+        proto.nregs += COMPACT_HIDDEN;
+
+        let mut order: Vec<usize> = (0..self.blocks.len()).collect();
+        let mut state = seed ^ 0x5bf0_3635;
+        for i in (1..order.len()).rev() {
+            state = next_state(state);
+            let j = (state as usize) % (i + 1);
+            order.swap(i, j);
+        }
+        let mut state_const: Vec<u32> = std::vec![0; self.blocks.len()];
+        let mut ladder = 7_000u32 + (seed % 90_000);
+        for (rank, block) in order.iter().enumerate() {
+            state_const[*block] = intern_num(proto, ladder as f64);
+            ladder += 1 + ((seed >> (rank % 16)) % 5);
+        }
+
+        let mut out: Vec<u32> = Vec::with_capacity(proto.code.len() + 3 * self.blocks.len());
+        // state := k[entry]
+        out.push(bc::encode(Op::LoadConst, base, state_const[0], 0));
+        let dispatch = out.len();
+        for block_index in order.iter().copied() {
+            out.push(bc::encode(Op::LoadConst, base + 1, state_const[block_index], 0));
+            out.push(bc::encode(Op::Eq, base + 1, base, base + 1));
+            out.push(bc::encode(Op::JumpIfFalse, base + 1, 0, 0));
+            let skip_here = out.len() - 1;
+
+            let block = &self.blocks[block_index];
+            let body_end = match block.term {
+                Term::Goto(_) if !is_jump(bc::decode(proto.code[block.last]).0) => block.end,
+                Term::Return => block.end,
+                _ => block.last,
+            };
+            out.extend_from_slice(&proto.code[block.start..body_end]);
+
+            match block.term {
+                Term::Return => {}
+                Term::Goto(target) => {
+                    emit_goto_compact(&mut out, base, target, &state_const, dispatch)
+                }
+                Term::Branch {
+                    op,
+                    register,
+                    taken,
+                    fall,
+                } => {
+                    let test = if op == bc::op_index::JUMP_IF_FALSE {
+                        Op::JumpIfFalse
+                    } else {
+                        Op::JumpIfTrue
+                    };
+                    out.push(bc::encode(test, register, 0, 0));
+                    let to_taken = out.len() - 1;
+                    emit_goto_compact(&mut out, base, fall, &state_const, dispatch);
+                    let taken_at = out.len();
+                    patch_jump(&mut out, to_taken, taken_at);
+                    emit_goto_compact(&mut out, base, taken, &state_const, dispatch);
+                }
+            }
+
+            let next_check = out.len();
+            patch_jump(&mut out, skip_here, next_check);
+        }
+
+        let overhead = out.len().saturating_sub(proto.code.len());
+        proto.code = out;
+        Report {
+            blocks: self.blocks.len(),
+            overhead,
+            mode: Mode::Compact,
+        }
+    }
+
     /// Permutes blocks and rewires every edge with an explicit jump.
     fn shuffle(self, proto: &mut Proto, seed: u32) -> Report {
         // The entry block stays first (execution begins there); the rest are
@@ -480,6 +593,26 @@ fn emit_goto(
 
 /// The state-table key constant is always the constant named by the prologue's
 /// `SetCons`; recover it from the emitted prologue.
+/// `emit_goto` for the compact dispatcher: state lives in a register, so a
+/// plain `LoadConst` + `Jump` is enough.
+fn emit_goto_compact(
+    out: &mut Vec<u32>,
+    base: u32,
+    target: Next,
+    state_const: &[u32],
+    dispatch: usize,
+) {
+    match target {
+        Next::End => out.push(bc::encode(Op::LoadNil, base, 0, 0)),
+        Next::Block(index) => {
+            out.push(bc::encode(Op::LoadConst, base, state_const[index], 0))
+        }
+    }
+    out.push(bc::encode(Op::Jump, 0, 0, 0));
+    let at = out.len() - 1;
+    patch_jump(out, at, dispatch);
+}
+
 fn state_slot(out: &[u32], _dispatch: usize) -> u32 {
     // prologue layout: NewTable, LoadConst, SetCons(a=base+2,b=base+1,c=slot)
     let (op, _, _, c) = bc::decode(out[PROLOGUE_SLOT_INDEX]);

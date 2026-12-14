@@ -13,7 +13,11 @@
 //                                     fixture must flatten at least one function
 //                                     and keep the very same output with the
 //                                     transform switched off)
-//   6. shipped artifact behaviour    (tools/run-obfuscated.mjs: the emitted
+//   6. stage-4 packaging             (the shipped module must be minified, its
+//                                     identifiers folded, and its image sealed:
+//                                     flipping a byte has to make it refuse to
+//                                     run instead of printing the wrong thing)
+//   7. shipped artifact behaviour    (tools/run-obfuscated.mjs: the emitted
 //                                     Luau module runs in Luau 0.739 and must
 //                                     print exactly what the source prints)
 //
@@ -101,6 +105,57 @@ for (const file of files) {
   else if (!(on.flattened > 0)) detail = 'no function was flattened';
   else if (!same) detail = `output differs: ${JSON.stringify(on.output)} vs ${JSON.stringify(plain.output)}`;
   report(Boolean(on.ok && !on.verifyError && on.flattened > 0 && same), file.replace(`${ROOT}/`, ''), detail);
+}
+
+console.log('\nstage 4: packaging (minify + rename) and image integrity');
+{
+  // Packaging must leave nothing readable: no comments, no indentation.
+  for (const file of files) {
+    const payload = engine('build', file);
+    const source = payload.source ?? '';
+    const lines = source.split('\n').filter(Boolean);
+    const indented = lines.filter((line) => /^\s/.test(line)).length;
+    const commented = lines.filter((line) => line.trimStart().startsWith('--')).length;
+    const detail = !payload.ok
+      ? payload.error
+      : !payload.packaged
+        ? 'module was not packaged'
+        : indented > 0
+          ? `${indented} indented line(s) survived`
+          : commented > 0
+            ? `${commented} comment line(s) survived`
+            : !(payload.renamed > 100)
+              ? `only ${payload.renamed} identifiers renamed`
+              : undefined;
+    report(Boolean(payload.ok && payload.packaged && indented === 0 && commented === 0 && payload.renamed > 100), `${file.replace(`${ROOT}/`, '')} minified`, detail);
+  }
+
+  // A single flipped byte inside the sealed image must be refused, not decoded.
+  const payload = engine('build', join(FIXTURES, 'basics.luau'));
+  const source = payload.source ?? '';
+  const literal = /^(local \w+ = ")([A-Za-z0-9+/]+)"/.exec(source);
+  const tampered = literal
+    ? source.slice(0, literal[1].length + 100) +
+      (source[literal[1].length + 100] === 'A' ? 'B' : 'A') +
+      source.slice(literal[1].length + 101)
+    : source;
+  const sealCheck = spawnSync(
+    process.execPath,
+    [join(ROOT, 'tools', 'run-sealed.mjs')],
+    { encoding: 'utf8', input: JSON.stringify({ clean: source, tampered }), maxBuffer: 1 << 26 },
+  );
+  const verdict = (() => {
+    try {
+      return JSON.parse(sealCheck.stdout || '{}');
+    } catch {
+      return { ok: false, error: sealCheck.stdout || sealCheck.stderr };
+    }
+  })();
+  report(
+    Boolean(verdict.clean === 'ok' && verdict.tampered === 'refused'),
+    'sealed image rejects a flipped byte',
+    verdict.error ?? `clean=${verdict.clean} tampered=${verdict.tampered}`,
+  );
 }
 
 if (!process.argv.includes('--no-diff')) {

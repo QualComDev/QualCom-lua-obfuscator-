@@ -23,6 +23,7 @@ const COMMANDS = new Map([
   ['verify', 'run, re-parse the printed source and compare behaviour'],
   ['obfuscate', 'compile + verify (stage 1 pipeline entry point)'],
   ['build', 'pack the program into a runnable Luau module (encrypted image + runtime)'],
+  ['bench', 'measure build time and artifact size for every transform level'],
   ['verify-build', 'build, then run the packed image through the engine VM'],
 ]);
 
@@ -31,7 +32,10 @@ function usage() {
   for (const [name, description] of COMMANDS) {
     lines.push(`  ${name.padEnd(10)} ${description}`);
   }
-  lines.push('', 'Options:', '  -o <file>   write the build/verify-build artifact to <file> (default: stdout)');
+  lines.push('', 'Options:', '  -o <file>        write the build/verify-build artifact to <file> (default: stdout)');
+  lines.push('  --no-flatten     keep the original control flow (comparison builds)');
+  lines.push('  --no-pack        ship the readable runtime (no minify / rename)');
+  lines.push('  --no-integrity   omit the image checksum trailer');
   lines.push('', 'Environment:', '  QC_SEED=n   fix the image seed (default: derived from the source)');
   lines.push('  QC_DUMP=1   print the emitted bytecode from the compiler');
   lines.push('  QC_TRACE=1  trace VM execution (requires a --features trace build)');
@@ -97,8 +101,17 @@ function describeRun(payload) {
   console.log(`-- ${payload.instructions} instructions executed`);
 }
 
+/// Translate the packaging flags into the environment the engine reads.
+function applyFlags(argv) {
+  if (argv.includes('--no-flatten')) process.env.QC_FLATTEN = '0';
+  if (argv.includes('--no-pack')) process.env.QC_PACK = '0';
+  if (argv.includes('--no-integrity')) process.env.QC_INTEGRITY = '0';
+}
+
 function main(argv) {
-  const [command, target] = argv;
+  const command = argv.find((arg) => !arg.startsWith('-') && COMMANDS.has(arg));
+  const target = argv[argv.indexOf(command) + 1];
+  applyFlags(argv);
   const outIndex = argv.indexOf('-o');
   const outputPath = outIndex >= 0 ? argv[outIndex + 1] : undefined;
   if (!command || command === '-h' || command === '--help') {
@@ -111,6 +124,10 @@ function main(argv) {
     const { parsed } = runEngine('check', Buffer.from('return 1\n'));
     console.log(`qualcom engine ${parsed.engine ?? '?'}`);
     return 0;
+  }
+
+  if (command === 'bench') {
+    return bench(target);
   }
 
   const input = readInput(target);
@@ -185,6 +202,58 @@ function main(argv) {
       return 0;
     }
   }
+}
+
+/// Runs a matrix of builds over one source and prints sizes + timings.
+function bench(target) {
+  const input = readInput(target);
+  const levels = [
+    ['full', {}],
+    ['no-integrity', { QC_INTEGRITY: '0' }],
+    ['no-flatten', { QC_FLATTEN: '0' }],
+    ['no-pack', { QC_PACK: '0' }],
+    ['raw', { QC_FLATTEN: '0', QC_PACK: '0', QC_INTEGRITY: '0' }],
+  ];
+  const rows = [];
+  for (const [name, env] of levels) {
+    const started = process.hrtime.bigint();
+    const result = spawnSync(BINARY, ['build', '-'], {
+      input,
+      maxBuffer: 64 * 1024 * 1024,
+      env: { ...process.env, ...env },
+    });
+    const elapsed = Number(process.hrtime.bigint() - started) / 1e6;
+    let parsed;
+    try {
+      parsed = JSON.parse(result.stdout?.toString('utf8') ?? '');
+    } catch {
+      fail(`engine returned invalid JSON for level ${name}`);
+    }
+    if (!parsed.ok) fail(parsed.error ?? `build failed for level ${name}`);
+    rows.push({
+      level: name,
+      bytes: parsed.bytes,
+      image: parsed.imageBytes,
+      flattened: parsed.flattened,
+      renamed: parsed.renamed,
+      ms: Math.round(elapsed * 10) / 10,
+    });
+  }
+  const head = ['level', 'artifact', 'image', 'flat', 'renamed', 'ms'];
+  const body = rows.map((row) => [
+    row.level,
+    String(row.bytes),
+    String(row.image),
+    String(row.flattened),
+    String(row.renamed),
+    String(row.ms),
+  ]);
+  const widths = head.map((cell, i) => Math.max(cell.length, ...body.map((row) => row[i].length)));
+  const line = (cells) => cells.map((cell, i) => cell.padEnd(widths[i])).join('  ');
+  console.log(line(head));
+  console.log(line(widths.map((w) => '-'.repeat(w))));
+  for (const row of body) console.log(line(row));
+  return 0;
 }
 
 process.exit(main(process.argv.slice(2)));

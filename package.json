@@ -16,6 +16,8 @@
     "test": "node test/run.js",
     "test:packed": "node tools/run-obfuscated.mjs",
     "test:fast": "node test/run.js --no-diff",
+    "test:sealed": "node tools/run-sealed.mjs",
+    "bench": "node bin/qualcom.js bench",
     "diff": "node tools/diff-luau.mjs",
     "build": "cd engine && cargo build --release",
     "verify": "node bin/qualcom.js verify",

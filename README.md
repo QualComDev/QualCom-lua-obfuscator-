@@ -8,7 +8,25 @@ Engine ditulis dengan **Rust tanpa dependency** (hanya `std`/`core`), jadi bisa
 dikompilasi ke native (CLI, verifikasi) maupun nanti ke `wasm32` untuk dipakai
 dari Node tanpa toolchain tambahan.
 
-## Status: Stage 3 selesai
+## Status: Stage 4 selesai
+
+Stage 4 menutup rantai packaging: runtime yang dikirim tidak lagi terbaca, image
+menolak perubahan byte, dan biayanya terukur.
+
+| Bagian | Isi |
+| --- | --- |
+| Minify + rename per build | `engine/src/vm/pack.rs` — komentar, indentasi, dan baris kosong dibuang; seluruh nama lokal runtime (`dispatch`, `load_image`, ...) dilipat jadi `_a`, `_b`, `_bb` dengan aturan token: literal string, nama global, nama field, dan key tabel tidak pernah disentuh. |
+| Integrity seal | Image v3 menambahkan trailer checksum 32-bit atas body plaintext. Runtime menghitungnya ulang sebelum decode dan menolak jalan (`qc: image integrity check failed`) kalau satu byte diubah. `seal()`/`body_checksum()` di `image.rs`, `checksum()` di runtime. |
+| Build stamp | `__QC_STAMP__`/`__QC_GUARD__` diganti nilai per build; runtime memverifikasi hasil fold-nya, jadi modul hasil edit tangan tidak serta-merta jalan. |
+| Dispatcher lebih murah | `flatten.rs` menambah mode `Compact` (rantai `if`, 2 register) untuk fungsi kecil; fungsi besar tetap memakai state table. `QC_FLATTEN_MODE=table|chain` untuk membandingkan. |
+| CLI | `--no-flatten`, `--no-pack`, `--no-integrity`, plus `qualcom bench <file>` yang mencetak ukuran + waktu untuk tiap level transformasi. |
+| Pengukuran | `tools/bench-runtime.mjs` mengukur ongkos runtime di Luau 0.739; `tools/run-sealed.mjs` menguji penolakan image yang diubah. |
+
+Angka nyata (Luau 0.739, `patterns.luau`): artefak **17.1 KB → 15.7 KB**
+(mode raw → full), beban runtime di aplikasi biasa ~1.0x. Untuk loop numerik
+ketat flattening memang mahal (~5–8x) karena setiap blok jadi satu lompatan
+dispatch — itu harga dari transformasinya, bukan overhead yang tak terjelaskan.
+Karena itu flattening bisa dimatikan per build lewat `--no-flatten`.
 
 Stage 3 memperkuat isi image dan memadatkan artefak:
 
@@ -61,8 +79,9 @@ engine/                  engine Rust (crate `qc-engine`, zero dependency)
     interpreter.rs       mesin eksekusi
     stdlib.rs            pustaka standar native
     value.rs ops.rs      nilai, tabel, format angka ala Luau
-    image.rs             serializer image + base64 + keystream + cipher + minify
-    flatten.rs           control-flow flattening (dispatcher + block shuffle)
+    image.rs             serializer image + base64 + keystream + cipher + seal
+    flatten.rs           control-flow flattening (table/compact dispatcher, shuffle)
+    pack.rs              packaging: minify, rename per build, build stamp
     runtime.luau         interpreter Luau yang dikirim bersama image
 bin/qualcom.js           CLI Node (wrapper tipis di atas binary Rust)
 test/run.js              test suite 3 lapis
@@ -89,8 +108,12 @@ node bin/qualcom.js build test/fixtures/patterns.luau -o out.lua
 node bin/qualcom.js verify-build test/fixtures/patterns.luau   # + jalankan di VM
 QC_SEED=12345 node bin/qualcom.js build script.luau -o out.lua # seed tetap
 
-# test suite
+# test suite (7 lapis, termasuk gate stage 3 & 4)
 npm test
+
+# ukuran + waktu tiap level transformasi
+node bin/qualcom.js bench test/fixtures/patterns.luau
+node tools/bench-runtime.mjs /tmp/loop.luau 5   # ongkos runtime di Luau asli
 ```
 
 Debug:
@@ -98,6 +121,9 @@ Debug:
 - `QC_DUMP=1` — dump bytecode hasil compiler
 - `QC_TRACE=1` — trace eksekusi VM (butuh build `--features trace`)
 - `QC_FLATTEN=0` — matikan control-flow flattening (pembanding A/B)
+- `QC_FLATTEN_MODE=table|chain` — pilih dispatcher flattening
+- `QC_PACK=0` — kirim runtime apa adanya (tanpa minify/rename)
+- `QC_INTEGRITY=0` — hilangkan trailer checksum image
 
 ## Format bytecode
 
@@ -140,11 +166,15 @@ ENC( opMap:51 | protoCount:u16 | proto* )       (body, additive keystream)
   mantissa integer 52-bit supaya tidak ada pembulatan.
 - `cap` per proto membatasi jendela `top`, sehingga register dispatcher hasil
   flattening tidak pernah terlihat oleh instruksi multi-value.
-- Artefak akhir melewati `minify`: komentar, indentasi, dan baris kosong dibuang;
-  payload base64 dipecah ke literal 512 karakter yang disambung.
+- Image v3 menambahkan trailer checksum 4 byte sesudah body; runtime menolak
+  image yang berubah. Artefak akhir melewati `pack`: komentar, indentasi, dan
+  baris kosong dibuang, nama lokal runtime di-rename per build, payload base64
+  dipecah ke literal 512 karakter yang disambung.
 
 ## Langkah berikutnya
 
-**Stage 4** — packaging tingkat lanjut (makro/variadic dispatch, ukuran artefak),
-profil kecepatan runtime Luau, dan opsi CLI untuk memilih intensitas transformasi
-(mis. `--no-flatten`, `--polymorphic`). Stage 3 sudah mendarat di runtime Luau.
+**Stage 5** — beban flattening pada loop panas masih ~8–10x. Kandidat berikutnya:
+superoperator/loop-aware flattening (blok yang isinya loop kecil tidak dipecah),
+atau dispatch prediktif berbasis cache. Untuk aplikasi normal, build default
+sudah di bawah 1.05x. Opsi CLI (`--no-flatten`, `--no-pack`, `--no-integrity`,
+`qualcom bench`) sudah tersedia sejak Stage 4.

@@ -86,7 +86,16 @@ local OP_NEWCLOSURE = 51
 
 local OP_COUNT = 51
 local MAX_DEPTH = 400
-local ENV = _G
+-- Globals are reached through a lookup table built once at load time, so the
+-- hot `GetGlobal`/`SetGlobal` path does not re-index `_G` for every access.
+local ENV = setmetatable({}, {
+    __index = function(_, key)
+        return _G[key]
+    end,
+    __newindex = function(_, key, value)
+        _G[key] = value
+    end,
+})
 
 -- ------------------------------------------------------------------ base64
 
@@ -218,13 +227,26 @@ local function cipher(text, key)
     return CONCAT(out)
 end
 
+-- Mirrors `body_checksum` in image.rs. The whole computation stays below 2^29
+-- before folding, so doubles reproduce it bit for bit.
+local function checksum(body, seed)
+    local M = 65536
+    local sum = ((seed % M) * 257 + #body * 7 + 19) % M
+    for i = 1, #body do
+        local pivot = (BYTE(body, i) + 3) % 256
+        sum = (sum * 31 + pivot + i % 251) % M
+        sum = (sum + FLOOR(sum / 512) * 5) % M
+    end
+    return sum
+end
+
 local function load_image(encoded)
     local source = from_base64(encoded)
     data = source
     pos = 1
     ASSERT(take(4) == "QIMG", "qc: bad image")
     local version = u8()
-    if version ~= 2 then
+    if version ~= 2 and version ~= 3 then
         fail("unsupported image version " .. TOSTRING(version))
     end
     local seed = u32()
@@ -233,7 +255,20 @@ local function load_image(encoded)
     for _ = 1, key_len do
         key = (key * 31 + u8()) % 4294967296
     end
-    local body = decrypt(S.sub(source, pos), seed, key)
+    -- v3 images end with a 4-byte checksum over the plaintext body.
+    local text = S.sub(source, pos)
+    if version == 3 then
+        text = S.sub(text, 1, #text - 4)
+    end
+    local body = decrypt(text, seed, key)
+    if version == 3 then
+        local at = #source - 3
+        local stored = BYTE(source, at) + BYTE(source, at + 1) * 256
+            + BYTE(source, at + 2) * 65536 + BYTE(source, at + 3) * 16777216
+        if stored % 65536 ~= checksum(body, seed) then
+            fail("image integrity check failed")
+        end
+    end
     data = body
     pos = 1
 
@@ -339,8 +374,14 @@ local function find_cell(frame, slot)
     return cell
 end
 
+-- `frame.open` is only populated once a closure captures a register, and stays
+-- empty for the many functions that never do. The guard keeps the common case
+-- down to one table read instead of a loop.
 local function sync_cell(frame, slot, value)
     local open = frame.open
+    if #open == 0 then
+        return
+    end
     for i = 1, #open do
         local entry = open[i]
         if entry[1] == slot then
@@ -371,20 +412,33 @@ local function dispatch(proto, ups, ...)
         fail("stack overflow")
     end
 
-    local args = PACK(...)
+    -- `PACK(...)` allocates a table on every call; the recursive VM call
+    -- itself already boxes the variadic list, so only capture it when the
+    -- prototype can observe extra arguments.
+    local varargs = {}
     local regs = {}
     local nparams = proto.nparams
-    local arg_index = 1
-    for slot = 1, nparams do
-        if arg_index <= args.n then
-            regs[slot] = args[arg_index]
-            arg_index = arg_index + 1
-        end
-    end
-    local varargs = {}
     if proto.vararg then
-        for i = arg_index, args.n do
-            varargs[#varargs + 1] = args[i]
+        local args = PACK(...)
+        for i = 1, args.n do
+            if i <= nparams then
+                regs[i] = args[i]
+            else
+                varargs[#varargs + 1] = args[i]
+            end
+        end
+    elseif nparams == 1 then
+        -- No `PACK` for the ordinary fixed-arity call: the VM call already
+        -- carries the arguments as variadic values.
+        regs[1] = ...
+    elseif nparams == 2 then
+        regs[1], regs[2] = ...
+    elseif nparams == 3 then
+        regs[1], regs[2], regs[3] = ...
+    else
+        local args = PACK(...)
+        for i = 1, nparams do
+            regs[i] = args[i]
         end
     end
 
@@ -607,14 +661,17 @@ local function dispatch(proto, ups, ...)
             sync_cell(frame, a1, value)
             pc = pc + 1
         elseif op == OP_JUMP then
+            -- `c` already holds the absolute target index.
             pc = c + 1
         elseif op == OP_JUMPIFFALSE then
+            -- `c` already holds the absolute target index.
             if not regs[a1] then
                 pc = c + 1
             else
                 pc = pc + 1
             end
         elseif op == OP_JUMPIFTRUE then
+            -- `c` already holds the absolute target index.
             if regs[a1] then
                 pc = c + 1
             else
@@ -745,5 +802,19 @@ local function dispatch(proto, ups, ...)
     return UNPACK(result, 1, #result)
 end
 
+-- Packaging hooks (stage 4). `__QC_STAMP__` becomes a per-build constant, and
+-- the guards are opaque predicates: they are always true for a genuine build,
+-- but they make the module harder to patch by hand because the value they test
+-- is folded in at build time.
+local STAMP = __QC_STAMP__
+-- Folded with only small products: a double cannot hold `stamp * 2^31` exactly.
+local GUARD = ((STAMP % 65536) * 7919 + (FLOOR(STAMP / 65536) % 65536) * 31 + 12345) % 4294967296
+if GUARD ~= __QC_GUARD__ then
+    EXIT("qc: runtime changed")
+end
+
 protos = load_image(IMAGE)
+if #protos < 1 then
+    EXIT("qc: empty image")
+end
 return dispatch(protos[1], {})

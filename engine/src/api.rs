@@ -796,6 +796,9 @@ fn run_image(input: &[u8], json: &mut Json) {
 const RUNTIME_TEMPLATE: &str = include_str!("vm/runtime.luau");
 
 fn run_build(input: &[u8], json: &mut Json, verify: bool) {
+    // Every shipped image is sealed; `QC_INTEGRITY=0` exists only so the
+    // differential tests can prove the check is what rejects a tampered image.
+    let integrity = !matches!(std::env::var("QC_INTEGRITY").as_deref(), Ok("0") | Ok("off"));
     let (ast, chunk) = match build(input) {
         Ok(pair) => pair,
         Err(message) => {
@@ -835,9 +838,27 @@ fn run_build(input: &[u8], json: &mut Json, verify: bool) {
         }
     }
 
+    // ---- stage 4: packaging --------------------------------------------
     let options = crate::vm::image::ImageOptions::new(seed);
-    let image = crate::vm::image::encode(&program.protos, &options);
-    let source = crate::vm::image::render_module_text(RUNTIME_TEMPLATE, &image);
+    let mut image = crate::vm::image::encode(&program.protos, &options);
+    if integrity {
+        crate::vm::image::seal(&mut image);
+    }
+    let pack = !matches!(
+        std::env::var("QC_PACK").as_deref(),
+        Ok("0") | Ok("off")
+    );
+    let template = if pack {
+        crate::vm::pack::package(RUNTIME_TEMPLATE)
+    } else {
+        crate::vm::pack::Module {
+            text: std::string::String::from(RUNTIME_TEMPLATE),
+            renamed: 0,
+            saved: 0,
+        }
+    };
+    let bound = crate::vm::pack::bind_build_values(&template.text, seed);
+    let source = crate::vm::image::render_module_text(&bound, &image);
     let image_b64 = crate::vm::image::base64_encode(&image);
 
     json.bool(true);
@@ -856,6 +877,10 @@ fn run_build(input: &[u8], json: &mut Json, verify: bool) {
     json.uint(flattened as u64);
     json.key("flattenOverhead");
     json.uint(overhead as u64);
+    json.key("packaged");
+    json.bool(pack);
+    json.key("renamed");
+    json.uint(template.renamed as u64);
 
     if verify {
         // Execute the *image* through the Rust decoder + the same kind of

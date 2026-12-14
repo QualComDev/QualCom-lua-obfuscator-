@@ -10,6 +10,7 @@ pub mod flatten;
 pub mod image;
 pub mod interpreter;
 pub mod ops;
+pub mod pack;
 pub mod pattern;
 pub mod stdlib;
 pub mod value;

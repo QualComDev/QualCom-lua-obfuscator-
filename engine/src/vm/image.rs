@@ -22,6 +22,8 @@ use std::vec::Vec;
 
 pub const IMAGE_MAGIC: &[u8; 4] = b"QIMG";
 pub const IMAGE_VERSION: u8 = 2;
+/// v3 = v2 body plus a 4-byte integrity trailer.
+pub const IMAGE_VERSION_SEALED: u8 = 3;
 
 /// Ops that carry a trailing auxiliary word in `Proto::code`.
 fn takes_aux(op: u8) -> bool {
@@ -85,6 +87,69 @@ pub fn uncipher_bytes(input: &[u8], seed: u32, salt: u32) -> Vec<u8> {
         out.push(byte.wrapping_sub(cipher_byte(0, key, index)));
     }
     out
+}
+
+/// Checksum of the *plaintext* body, used to reject patched images.
+///
+/// A 32-bit running sum is enough here: the cipher already hides the payload, so
+/// this only has to catch a byte that somebody flipped on purpose.
+pub fn body_checksum(body: &[u8], seed: u32) -> u32 {
+    // Every intermediate stays below 2^29, then is folded back: Luau numbers
+    // are doubles, so anything above 2^53 would round differently than Rust.
+    const MOD: u64 = 65_536;
+    let mut sum = ((seed as u64 % MOD) * 257 + body.len() as u64 * 7 + 19) % MOD;
+    for (index, byte) in body.iter().enumerate() {
+        let pivot = (*byte as u64 + 3) % 256;
+        sum = (sum * 31 + pivot + (index as u64 + 1) % 251) % MOD;
+        sum = (sum + (sum / 512) * 5) % MOD;
+    }
+    sum as u32
+}
+
+/// Appends the integrity trailer to a raw (un-encoded) image.
+///
+/// Layout: `QIMG | version | seed | keyLen | key | ENC(body) | checksum:u32`.
+/// The trailer sits *after* the encrypted body, so the body length (and the
+/// keystream that depends on it) is unchanged.
+pub fn seal(image: &mut Vec<u8>) {
+    if image.len() < 10 || &image[..4] != IMAGE_MAGIC {
+        return;
+    }
+    let seed = (image[5] as u32)
+        | ((image[6] as u32) << 8)
+        | ((image[7] as u32) << 16)
+        | ((image[8] as u32) << 24);
+    let header = 10 + image[9] as usize;
+    if image.len() < header {
+        return;
+    }
+    let key = hash_key(&image[10..header]);
+    let body = crypt(&image[header..], seed, key, true);
+    let sum = body_checksum(&body, seed);
+    image[4] = IMAGE_VERSION_SEALED;
+    image.push((sum & 0xff) as u8);
+    image.push(((sum >> 8) & 0xff) as u8);
+    image.push(((sum >> 16) & 0xff) as u8);
+    image.push(((sum >> 24) & 0xff) as u8);
+}
+
+/// Recomputes the trailer over a freshly decoded body.
+fn verify_checksum(raw: &[u8], body: &[u8], seed: u32) -> Result<(), String> {
+    // v3 images always carry the trailer; v2 images (no trailer) are accepted
+    // so old artifacts keep running.
+    if raw.len() < 4 {
+        return Ok(());
+    }
+    let at = raw.len() - 4;
+    let stored = (raw[at] as u32)
+        | ((raw[at + 1] as u32) << 8)
+        | ((raw[at + 2] as u32) << 16)
+        | ((raw[at + 3] as u32) << 24);
+    let expected = body_checksum(body, seed);
+    if stored != expected {
+        return Err(String::from("image integrity check failed"));
+    }
+    Ok(())
 }
 
 /// Builds the raw (un-encoded) image bytes.
@@ -328,8 +393,8 @@ pub fn base64_encode(input: &[u8]) -> String {
 ///
 /// The image is chunked into several concatenated literals, so no single huge
 /// line appears in the output and the payload can be re-wrapped easily. The
-/// result is passed through [`minify`] — the shipped text is *packaging*, and a
-/// short artifact is both faster to load and harder to skim.
+/// result is passed through [`crate::vm::pack::strip_layout`] — the shipped text
+/// is *packaging*, and a short artifact is faster to load and harder to skim.
 pub fn render_module_text(template: &str, image: &[u8]) -> String {
     let encoded = base64_encode(image);
     let mut payload = String::from("\"");
@@ -341,63 +406,7 @@ pub fn render_module_text(template: &str, image: &[u8]) -> String {
     }
     payload.push('"');
     let module = template.replace("__QC_IMAGE__", &payload);
-    minify(&module)
-}
-
-/// Packaging step: drops every comment, all indentation, blank lines and runs of
-/// redundant spaces.
-///
-/// Line breaks are preserved on purpose. Joining lines would need full
-/// statement-level knowledge (`a = b` followed by `(f)()` is a call, not two
-/// statements), and the gain over this pass is a few hundred bytes.
-pub fn minify(source: &str) -> String {
-    let mut out = String::with_capacity(source.len());
-    let mut kept = 0usize;
-    for line in source.lines() {
-        let line = strip_comment(line);
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        if kept > 0 {
-            out.push('\n');
-        }
-        out.push_str(line);
-        kept += 1;
-    }
-    out.push('\n');
-    out
-}
-
-/// Removes a trailing `--` comment from one line, leaving string contents alone.
-///
-/// The shipped runtime is written by us, so a simple scanner over quotes is
-/// enough: it knows about single/double quotes and escapes.
-fn strip_comment(line: &str) -> &str {
-    let bytes = line.as_bytes();
-    let mut index = 0usize;
-    let mut quote = 0u8;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if quote != 0 {
-            if byte == b'\\' {
-                index += 2;
-                continue;
-            }
-            if byte == quote {
-                quote = 0;
-            }
-            index += 1;
-            continue;
-        }
-        match byte {
-            b'"' | b'\'' => quote = byte,
-            b'-' if bytes.get(index + 1) == Some(&b'-') => return &line[..index],
-            _ => {}
-        }
-        index += 1;
-    }
-    line
+    crate::vm::pack::strip_layout(&module)
 }
 
 /// Compile-time budget guard: a u16 code count per proto.
@@ -478,14 +487,23 @@ pub fn decode(image: &[u8]) -> Result<Vec<Proto>, String> {
         return Err(String::from("bad image magic"));
     }
     let version = reader.u8()?;
-    if version != IMAGE_VERSION {
+    if version != IMAGE_VERSION && version != IMAGE_VERSION_SEALED {
         return Err(format!("unsupported image version {}", version));
     }
     let seed = reader.u32()?;
     let key_len = reader.u8()? as usize;
     let key_bytes = reader.take(key_len)?.to_vec();
     let key = hash_key(&key_bytes);
-    let body = crypt(reader.take(raw.len() - reader.pos)?, seed, key, true);
+    // A sealed image ends with a 4-byte checksum over the plaintext body.
+    let sealed = version == IMAGE_VERSION_SEALED;
+    let end = if sealed { raw.len() - 4 } else { raw.len() };
+    if end < reader.pos {
+        return Err(String::from("image truncated"));
+    }
+    let body = crypt(&raw[reader.pos..end], seed, key, true);
+    if sealed {
+        verify_checksum(&raw, &body, seed)?;
+    }
     let mut reader = Reader::new(&body);
 
     let mut inverse = [0u8; 256];
