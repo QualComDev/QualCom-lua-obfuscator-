@@ -1,0 +1,28 @@
+[package]
+name = "qc-engine"
+version = "0.1.0"
+edition = "2021"
+description = "QualCom Luau obfuscator engine (Rust core, zero dependencies)"
+license = "MIT"
+
+[lib]
+name = "qc_engine"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[[bin]]
+name = "qc-engine"
+path = "src/bin/engine.rs"
+
+[features]
+default = []
+wasm-host = []
+# Enables QC_TRACE instruction tracing (debug builds of the VM only).
+trace = []
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

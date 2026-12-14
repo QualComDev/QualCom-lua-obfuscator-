@@ -1,0 +1,46 @@
+{
+  "name": "qualcom-luau-obfuscator",
+  "version": "0.1.0",
+  "description": "Luau obfuscator for Roblox executors: parser, AST, emitter, bytecode compiler, encrypted bytecode image and a Luau runtime that executes it.",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "qualcom": "./bin/qualcom.js"
+  },
+  "directories": {
+    "doc": "docs",
+    "example": "examples",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "node test/run.js",
+    "test:packed": "node tools/run-obfuscated.mjs",
+    "test:fast": "node test/run.js --no-diff",
+    "test:sealed": "node tools/run-sealed.mjs",
+    "bench": "node bin/qualcom.js bench",
+    "diff": "node tools/diff-luau.mjs",
+    "build": "cd engine && cargo build --release",
+    "verify": "node bin/qualcom.js verify",
+    "obfuscate": "node bin/qualcom.js build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/QualComDev/QualCom-lua-obfuscator-.git"
+  },
+  "keywords": [
+    "luau",
+    "lua",
+    "obfuscator",
+    "roblox",
+    "vm",
+    "bytecode"
+  ],
+  "author": "QualComDev",
+  "license": "MIT",
+  "dependencies": {
+    "@luau-rs/luau": "^0.739.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
