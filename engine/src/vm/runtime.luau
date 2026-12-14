@@ -459,10 +459,11 @@ local function dispatch(proto, ups, ...)
             result = {}
             break
         end
-        local a = A[pc]
+        -- One table read per operand instead of two: the bodies index registers
+        -- with `a1` and only a couple of paths need the raw zero-based `a`.
+        local a1 = A[pc] + 1
         local b = B[pc]
         local c = C[pc]
-        local a1 = a + 1
 
         if op == OP_LOADCONST then
             local value = consts[b + 1]
@@ -476,20 +477,91 @@ local function dispatch(proto, ups, ...)
             sync_cell(frame, a1, value)
             top = cap
             pc = pc + 1
+        elseif op == OP_EQ then
+            local value = regs[b + 1] == regs[c + 1]
+            regs[a1] = value
+            sync_cell(frame, a1, value)
+            top = cap
+            pc = pc + 1
+        elseif op == OP_JUMPIFFALSE then
+            -- `c` already holds the absolute target index.
+            if not regs[a1] then
+                pc = c + 1
+            else
+                pc = pc + 1
+            end
+        elseif op == OP_JUMP then
+            -- `c` already holds the absolute target index.
+            pc = c + 1
         elseif op == OP_LOADNIL then
             regs[a1] = nil
             sync_cell(frame, a1, nil)
             pc = pc + 1
-        elseif op == OP_LOADBOOL then
-            local value = b ~= 0
+        elseif op == OP_ADD then
+            local value = regs[b + 1] + regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
+            top = cap
+            pc = pc + 1
+        elseif op == OP_SUB then
+            local value = regs[b + 1] - regs[c + 1]
+            regs[a1] = value
+            sync_cell(frame, a1, value)
+            top = cap
+            pc = pc + 1
+        elseif op == OP_CALL or op == OP_CALLMULTI then
+            local nresults = aux[pc]
+            local callee = regs[b + 1]
+            local arg_end
+            if c == 255 then
+                arg_end = (top > b + 1) and top or (b + 1)
+            else
+                arg_end = b + 1 + c
+            end
+            local call_args = {}
+            local arg_count = arg_end - (b + 1)
+            for i = 1, arg_count do
+                call_args[i] = regs[b + 1 + i]
+            end
+            local results = PACK(callee(UNPACK(call_args, 1, arg_count)))
+            -- a callee may have written through an open upvalue: pull the cell
+            -- values back into this frame's registers
+            local open = frame.open
+            for i = 1, #open do
+                local entry = open[i]
+                regs[entry[1]] = entry[2].v
+            end
+            local placed = nresults
+            if op == OP_CALLMULTI or c == 255 or nresults == 255 then
+                placed = results.n
+            end
+            for i = 1, placed do
+                regs[b + i] = results[i]
+            end
+            for i = placed + 1, results.n do
+                regs[b + i] = nil
+            end
+            top = b + placed
             pc = pc + 1
         elseif op == OP_GETGLOBAL then
             local value = ENV[consts[b + 1]]
             regs[a1] = value
             sync_cell(frame, a1, value)
             top = cap
+            pc = pc + 1
+        elseif op == OP_SETCONS then
+            regs[b + 1][consts[c + 1]] = regs[a1]
+            pc = pc + 1
+        elseif op == OP_GETCONS then
+            local value = regs[b + 1][consts[c + 1]]
+            regs[a1] = value
+            sync_cell(frame, a1, value)
+            top = cap
+            pc = pc + 1
+        elseif op == OP_LOADBOOL then
+            local value = b ~= 0
+            regs[a1] = value
+            sync_cell(frame, a1, value)
             pc = pc + 1
         elseif op == OP_SETGLOBAL then
             ENV[consts[b + 1]] = regs[a1]
@@ -509,17 +581,8 @@ local function dispatch(proto, ups, ...)
             sync_cell(frame, a1, value)
             top = cap
             pc = pc + 1
-        elseif op == OP_GETCONS then
-            local value = regs[b + 1][consts[c + 1]]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = cap
-            pc = pc + 1
         elseif op == OP_SETINDEX then
             regs[b + 1][regs[c + 1]] = regs[a1]
-            pc = pc + 1
-        elseif op == OP_SETCONS then
-            regs[b + 1][consts[c + 1]] = regs[a1]
             pc = pc + 1
         elseif op == OP_NEWTABLE then
             local value = {}
@@ -534,18 +597,6 @@ local function dispatch(proto, ups, ...)
             regs[a1 + 1] = object
             sync_cell(frame, a1, method)
             sync_cell(frame, a1 + 1, object)
-            top = cap
-            pc = pc + 1
-        elseif op == OP_ADD then
-            local value = regs[b + 1] + regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = cap
-            pc = pc + 1
-        elseif op == OP_SUB then
-            local value = regs[b + 1] - regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
             top = cap
             pc = pc + 1
         elseif op == OP_MUL then
@@ -580,12 +631,6 @@ local function dispatch(proto, ups, ...)
             pc = pc + 1
         elseif op == OP_CONCAT then
             local value = regs[b + 1] .. regs[c + 1]
-            regs[a1] = value
-            sync_cell(frame, a1, value)
-            top = cap
-            pc = pc + 1
-        elseif op == OP_EQ then
-            local value = regs[b + 1] == regs[c + 1]
             regs[a1] = value
             sync_cell(frame, a1, value)
             top = cap
@@ -660,16 +705,6 @@ local function dispatch(proto, ups, ...)
             regs[a1] = value
             sync_cell(frame, a1, value)
             pc = pc + 1
-        elseif op == OP_JUMP then
-            -- `c` already holds the absolute target index.
-            pc = c + 1
-        elseif op == OP_JUMPIFFALSE then
-            -- `c` already holds the absolute target index.
-            if not regs[a1] then
-                pc = c + 1
-            else
-                pc = pc + 1
-            end
         elseif op == OP_JUMPIFTRUE then
             -- `c` already holds the absolute target index.
             if regs[a1] then
@@ -677,49 +712,16 @@ local function dispatch(proto, ups, ...)
             else
                 pc = pc + 1
             end
-        elseif op == OP_CALL or op == OP_CALLMULTI then
-            local nresults = aux[pc]
-            local callee = regs[b + 1]
-            local arg_end
-            if c == 255 then
-                arg_end = (top > b + 1) and top or (b + 1)
-            else
-                arg_end = b + 1 + c
-            end
-            local call_args = {}
-            local arg_count = arg_end - (b + 1)
-            for i = 1, arg_count do
-                call_args[i] = regs[b + 1 + i]
-            end
-            local results = PACK(callee(UNPACK(call_args, 1, arg_count)))
-            -- a callee may have written through an open upvalue: pull the cell
-            -- values back into this frame's registers
-            local open = frame.open
-            for i = 1, #open do
-                local entry = open[i]
-                regs[entry[1]] = entry[2].v
-            end
-            local placed = nresults
-            if op == OP_CALLMULTI or c == 255 or nresults == 255 then
-                placed = results.n
-            end
-            for i = 1, placed do
-                regs[b + i] = results[i]
-            end
-            for i = placed + 1, results.n do
-                regs[b + i] = nil
-            end
-            top = b + placed
-            pc = pc + 1
         elseif op == OP_RETURN then
+            -- `a1` is 1-based, so the window is `regs[a1 .. a1 + count - 1]`.
             local count = b
             if count == 255 then
-                count = top - a
+                count = top - a1 + 1
             end
             close_cells(frame, 1)
             result = {}
             for i = 1, count do
-                result[i] = regs[a + i]
+                result[i] = regs[a1 + i - 1]
             end
             break
         elseif op == OP_RETURNONE then

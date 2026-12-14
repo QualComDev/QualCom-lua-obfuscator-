@@ -8,10 +8,12 @@ Engine ditulis dengan **Rust tanpa dependency** (hanya `std`/`core`), jadi bisa
 dikompilasi ke native (CLI, verifikasi) maupun nanti ke `wasm32` untuk dipakai
 dari Node tanpa toolchain tambahan.
 
-## Status: Stage 4 selesai
+## Status: Stage 5 selesai
 
-Stage 4 menutup rantai packaging: runtime yang dikirim tidak lagi terbaca, image
-menolak perubahan byte, dan biayanya terukur.
+Stage 5 memangkas ongkos flattening tanpa melonggarkan transformasinya. Lewat
+profiling, biayanya ternyata **konstan per lompatan dispatch**, bukan per
+instruksi: loop 1 statement ~4.1x dan loop 8 statement ~2.2x, jadi yang mahal
+adalah hop-nya. Perbaikannya ada di jalur dispatch runtime:
 
 | Bagian | Isi |
 | --- | --- |
@@ -19,14 +21,26 @@ menolak perubahan byte, dan biayanya terukur.
 | Integrity seal | Image v3 menambahkan trailer checksum 32-bit atas body plaintext. Runtime menghitungnya ulang sebelum decode dan menolak jalan (`qc: image integrity check failed`) kalau satu byte diubah. `seal()`/`body_checksum()` di `image.rs`, `checksum()` di runtime. |
 | Build stamp | `__QC_STAMP__`/`__QC_GUARD__` diganti nilai per build; runtime memverifikasi hasil fold-nya, jadi modul hasil edit tangan tidak serta-merta jalan. |
 | Dispatcher lebih murah | `flatten.rs` menambah mode `Compact` (rantai `if`, 2 register) untuk fungsi kecil; fungsi besar tetap memakai state table. `QC_FLATTEN_MODE=table|chain` untuk membandingkan. |
+| Dispatch runtime (Stage 5) | Rantai `if/elseif` di `runtime.luau` diurutkan ulang: opcode panas (`LoadConst`, `Move`, `Eq`, `JumpIfFalse`, `Jump`, `Add`, `Sub`, `Call`) dievaluasi lebih dulu, sehingga loop numerik tidak menempuh puluhan pembanding yang tak pernah cocok. Bentuk `local a = A[pc]` juga digabung jadi `a1 = A[pc] + 1` supaya satu pembacaan tabel hilang per hop. |
 | CLI | `--no-flatten`, `--no-pack`, `--no-integrity`, plus `qualcom bench <file>` yang mencetak ukuran + waktu untuk tiap level transformasi. |
 | Pengukuran | `tools/bench-runtime.mjs` mengukur ongkos runtime di Luau 0.739; `tools/run-sealed.mjs` menguji penolakan image yang diubah. |
 
-Angka nyata (Luau 0.739, `patterns.luau`): artefak **17.1 KB → 15.7 KB**
-(mode raw → full), beban runtime di aplikasi biasa ~1.0x. Untuk loop numerik
-ketat flattening memang mahal (~5–8x) karena setiap blok jadi satu lompatan
-dispatch — itu harga dari transformasinya, bukan overhead yang tak terjelaskan.
-Karena itu flattening bisa dimatikan per build lewat `--no-flatten`.
+Angka nyata (Luau 0.739, `patterns.luau`, 15 run): artefak **17.1 KB → 15.7 KB**
+(raw → full), beban runtime **0.52x** (full 8.20 ms vs raw 15.81 ms — fixture
+yang sama sekali bukan loop panas). Untuk loop numerik ketat, biaya flattening
+turun dari **8.14x ke 6.48x** (loop `for i=1,20000 do total += i % 7 end`,
+15 run: raw 87.4 ms, pack 133.1 ms, full 566.7 ms; artefak 15 490 B → 14 105 B,
+image 271 B → 558 B). Masih mahal karena setiap blok tetap satu lompatan
+dispatch, tapi sekarang biayanya ~85% dari Stage 4 dengan obfuscation yang sama
+persis.
+
+Dua percobaan lain diukur lalu **dibatalkan** karena tidak lolos gerbang:
+menghapus `sync_cell` (8.83x, lebih lambat) dan mengangkat `top = cap` keluar
+dari tiap klausa (8.26x). Superoperator fused (`OP_LOOP_ADD` / `OP_ISSTATE`,
+opcode runtime-only 256) juga ditinggalkan: opcode yang diserialisasi adalah
+satu byte, jadi nilai di atas 255 terpotong sebelum sampai ke verifier Rust.
+Kalau mau dicoba lagi, opcode harus didaftarkan di `bc.rs` lebih dulu, bukan
+disuntikkan di level flattener.
 
 Stage 3 memperkuat isi image dan memadatkan artefak:
 
@@ -173,8 +187,9 @@ ENC( opMap:51 | protoCount:u16 | proto* )       (body, additive keystream)
 
 ## Langkah berikutnya
 
-**Stage 5** — beban flattening pada loop panas masih ~8–10x. Kandidat berikutnya:
-superoperator/loop-aware flattening (blok yang isinya loop kecil tidak dipecah),
-atau dispatch prediktif berbasis cache. Untuk aplikasi normal, build default
-sudah di bawah 1.05x. Opsi CLI (`--no-flatten`, `--no-pack`, `--no-integrity`,
-`qualcom bench`) sudah tersedia sejak Stage 4.
+**Stage 6** — beban flattening pada loop panas masih ~6.5x. Kandidat berikutnya:
+superoperator resmi (opcode baru di `bc.rs` dengan encoding 16-bit, bukan
+disuntikkan dari flattener), atau loop-aware flattening yang mempertahankan
+back-edge sebagai satu blok/lompatan langsung alih-alih state check. Untuk
+aplikasi normal build default sudah 0.52x dari source. Opsi CLI (`--no-flatten`,
+`--no-pack`, `--no-integrity`, `qualcom bench`) sudah tersedia sejak Stage 4.
