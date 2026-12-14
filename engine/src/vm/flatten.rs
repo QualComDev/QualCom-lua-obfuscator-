@@ -146,8 +146,21 @@ struct Block {
     term: Term,
 }
 
+/// One dispatcher step: either a single block or a whole loop region.
+struct Unit {
+    /// Block index whose state key guards the unit.
+    head: usize,
+    /// Blocks covered by the unit, in original order.
+    blocks: Vec<usize>,
+}
+
 struct Plan {
     blocks: Vec<Block>,
+    /// `direct[i]` is true when block `i` sits entirely inside a loop region
+    /// (`header .. back-edge`). Edges between two such blocks are emitted as
+    /// plain jumps: the state machine is still there for everything else, but a
+    /// loop iteration no longer pays a dispatcher hop per block.
+    direct: Vec<bool>,
 }
 
 impl Plan {
@@ -290,7 +303,31 @@ impl Plan {
             blocks[position].term = term;
         }
 
-        Some(Plan { blocks })
+        // ---- pass 5: loop regions ---------------------------------------
+        // A backward `Jump` is the compiler's back-edge for `while`/`for`. The
+        // whole `header .. back-edge` span is kept inside one region; blocks
+        // inside it talk to each other directly instead of through dispatch.
+        let mut in_loop = std::vec![false; code.len()];
+        pc = 0;
+        while pc < code.len() {
+            let (op, _, b, c) = bc::decode(code[pc]);
+            let next = pc + if takes_aux(op) { 2 } else { 1 };
+            if op == bc::op_index::JUMP {
+                let target = pc as i64 + signed16(b | (c << 8));
+                if target >= 0 && (target as usize) < pc {
+                    for flag in in_loop.iter_mut().take(pc + 1).skip(target as usize) {
+                        *flag = true;
+                    }
+                }
+            }
+            pc = next;
+        }
+        let direct: Vec<bool> = blocks
+            .iter()
+            .map(|block| in_loop[block.start] && in_loop[block.last])
+            .collect();
+
+        Some(Plan { blocks, direct })
     }
 
     fn emit(self, proto: &mut Proto, seed: u32) -> Report {
@@ -409,13 +446,102 @@ impl Plan {
     ///
     /// Unlike the table-driven dispatcher this needs two hidden registers only,
     /// so a `Num` load and a register compare are the whole dispatch cost.
+    /// Groups the blocks into dispatch *units*: a loop region becomes one unit
+    /// when nothing can enter it anywhere but its head, so its instructions can
+    /// be copied verbatim (relative jumps stay valid) and a whole iteration runs
+    /// inside one dispatcher hop.
+    fn units(&self) -> Vec<Unit> {
+        // Every block becomes a unit; a loop region merges its blocks into one.
+        let mut targets: Vec<usize> = Vec::new();
+        for block in &self.blocks {
+            match block.term {
+                Term::Goto(Next::Block(index)) => targets.push(index),
+                Term::Branch { taken, fall, .. } => {
+                    if let Next::Block(index) = taken {
+                        targets.push(index);
+                    }
+                    if let Next::Block(index) = fall {
+                        targets.push(index);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut result: Vec<Unit> = Vec::new();
+        let mut position = 0usize;
+        while position < self.blocks.len() {
+            if !self.direct[position] {
+                result.push(Unit {
+                    head: position,
+                    blocks: std::vec![position],
+                });
+                position += 1;
+                continue;
+            }
+            let mut last = position;
+            while last + 1 < self.blocks.len()
+                && self.direct[last + 1]
+                && self.blocks[last + 1].start == self.blocks[last].end
+            {
+                last += 1;
+            }
+            let first_pc = self.blocks[position].start;
+            let last_pc = self.blocks[last].end;
+            // An edge into the middle of the region would bypass its head, so
+            // such a region is left split into plain blocks.
+            let entered_inside = targets.iter().any(|index| {
+                let start = self.blocks[*index].start;
+                start > first_pc && start < last_pc && (*index < position || *index > last)
+            });
+            let span: Vec<usize> = (position..=last).collect();
+            if entered_inside || span.len() == 1 {
+                for block in span {
+                    result.push(Unit {
+                        head: block,
+                        blocks: std::vec![block],
+                    });
+                }
+            } else {
+                // Keep the region's blocks together under one dispatcher entry.
+                result.push(Unit {
+                    head: position,
+                    blocks: span,
+                });
+            }
+            position = last + 1;
+        }
+        result
+    }
+
+    /// Maps every block to the unit that owns it.
+    fn unit_of(&self, units: &[Unit]) -> Vec<usize> {
+        let mut map = std::vec![usize::MAX; self.blocks.len()];
+        for (index, unit) in units.iter().enumerate() {
+            for block in &unit.blocks {
+                map[*block] = index;
+            }
+        }
+        map
+    }
+
+    /// Emits with the chained `if` dispatcher.
+    ///
+    /// Loop regions are the exception: a `header .. back-edge` span whose edges
+    /// never enter it in the middle is emitted as one unit, copied verbatim from
+    /// the original code. Relative jumps inside the span stay valid because the
+    /// span only shifts as a whole, so a whole loop iteration runs without a
+    /// single dispatcher hop, while the surrounding function is still a shuffled
+    /// state machine.
     fn emit_compact(self, proto: &mut Proto, seed: u32) -> Report {
         let base = proto.nregs;
         // Registers above `base` are hidden from every top-relative window.
         proto.cap = base;
         proto.nregs += COMPACT_HIDDEN;
 
-        let mut order: Vec<usize> = (0..self.blocks.len()).collect();
+        let units = self.units();
+        let unit_of = self.unit_of(&units);
+
+        let mut order: Vec<usize> = (0..units.len()).collect();
         let mut state = seed ^ 0x5bf0_3635;
         for i in (1..order.len()).rev() {
             state = next_state(state);
@@ -424,8 +550,8 @@ impl Plan {
         }
         let mut state_const: Vec<u32> = std::vec![0; self.blocks.len()];
         let mut ladder = 7_000u32 + (seed % 90_000);
-        for (rank, block) in order.iter().enumerate() {
-            state_const[*block] = intern_num(proto, ladder as f64);
+        for (rank, unit) in order.iter().enumerate() {
+            state_const[units[*unit].head] = intern_num(proto, ladder as f64);
             ladder += 1 + ((seed >> (rank % 16)) % 5);
         }
 
@@ -433,47 +559,86 @@ impl Plan {
         // state := k[entry]
         out.push(bc::encode(Op::LoadConst, base, state_const[0], 0));
         let dispatch = out.len();
-        for block_index in order.iter().copied() {
-            out.push(bc::encode(Op::LoadConst, base + 1, state_const[block_index], 0));
+        // Position of each unit's body, for the jumps that leave a loop region.
+        let mut body_position: Vec<usize> = std::vec![usize::MAX; units.len()];
+        let mut exit_fixups: Vec<(usize, usize)> = Vec::new();
+
+        for unit_index in order.iter().copied() {
+            let unit = &units[unit_index];
+            let head = unit.head;
+
+            out.push(bc::encode(Op::LoadConst, base + 1, state_const[head], 0));
             out.push(bc::encode(Op::Eq, base + 1, base, base + 1));
             out.push(bc::encode(Op::JumpIfFalse, base + 1, 0, 0));
             let skip_here = out.len() - 1;
 
-            let block = &self.blocks[block_index];
-            let body_end = match block.term {
-                Term::Goto(_) if !is_jump(bc::decode(proto.code[block.last]).0) => block.end,
-                Term::Return => block.end,
-                _ => block.last,
-            };
-            out.extend_from_slice(&proto.code[block.start..body_end]);
-
-            match block.term {
-                Term::Return => {}
-                Term::Goto(target) => {
-                    emit_goto_compact(&mut out, base, target, &state_const, dispatch)
+            body_position[unit_index] = out.len();
+            if unit.blocks.len() > 1 {
+                // Copy the whole region; its internal jumps keep their relative
+                // offsets because the span moves as a block. Only jumps that
+                // leave the region need retargeting.
+                let first = &self.blocks[unit.blocks[0]];
+                let last = &self.blocks[*unit.blocks.last().unwrap()];
+                for pc in first.start..last.end {
+                    let word = proto.code[pc];
+                    let (op, _, b, c) = bc::decode(word);
+                    let at = out.len();
+                    out.push(word);
+                    if is_jump(op) {
+                        let target = pc as i64 + signed16(b | (c << 8));
+                        let inside = target >= first.start as i64 && target < last.end as i64;
+                        if !inside {
+                            let target_block = self
+                                .blocks
+                                .iter()
+                                .position(|candidate| candidate.start == target as usize)
+                                .expect("jump target outside the loop region");
+                            exit_fixups.push((at, unit_of[target_block]));
+                        }
+                    }
                 }
-                Term::Branch {
-                    op,
-                    register,
-                    taken,
-                    fall,
-                } => {
-                    let test = if op == bc::op_index::JUMP_IF_FALSE {
-                        Op::JumpIfFalse
-                    } else {
-                        Op::JumpIfTrue
-                    };
-                    out.push(bc::encode(test, register, 0, 0));
-                    let to_taken = out.len() - 1;
-                    emit_goto_compact(&mut out, base, fall, &state_const, dispatch);
-                    let taken_at = out.len();
-                    patch_jump(&mut out, to_taken, taken_at);
-                    emit_goto_compact(&mut out, base, taken, &state_const, dispatch);
+            } else {
+                let block = &self.blocks[head];
+                let body_end = match block.term {
+                    Term::Goto(_) if !is_jump(bc::decode(proto.code[block.last]).0) => block.end,
+                    Term::Return => block.end,
+                    _ => block.last,
+                };
+                out.extend_from_slice(&proto.code[block.start..body_end]);
+
+                match block.term {
+                    Term::Return => {}
+                    Term::Goto(target) => {
+                        emit_goto_compact(&mut out, base, target, &state_const, dispatch)
+                    }
+                    Term::Branch {
+                        op,
+                        register,
+                        taken,
+                        fall,
+                    } => {
+                        let test = if op == bc::op_index::JUMP_IF_FALSE {
+                            Op::JumpIfFalse
+                        } else {
+                            Op::JumpIfTrue
+                        };
+                        out.push(bc::encode(test, register, 0, 0));
+                        let to_taken = out.len() - 1;
+                        emit_goto_compact(&mut out, base, fall, &state_const, dispatch);
+                        let taken_at = out.len();
+                        patch_jump(&mut out, to_taken, taken_at);
+                        emit_goto_compact(&mut out, base, taken, &state_const, dispatch);
+                    }
                 }
             }
 
             let next_check = out.len();
             patch_jump(&mut out, skip_here, next_check);
+        }
+
+        for (at, unit_index) in exit_fixups {
+            let position = body_position[unit_index];
+            patch_jump(&mut out, at, position);
         }
 
         let overhead = out.len().saturating_sub(proto.code.len());
@@ -710,6 +875,39 @@ mod tests {
         }
         assert_eq!(vm.output, expected, "behaviour changed for {source:?}");
         (flattened, vm.output)
+    }
+
+    /// Loop regions are copied verbatim, so their internal relative jumps must
+    /// still point inside the emitted function. This is the invariant that keeps
+    /// the optimisation safe.
+    #[test]
+    fn loop_regions_keep_their_jump_shape() {
+        let source = "local s = 0 for i = 1, 6 do s += i if s > 3 then s -= 1 end end print(s)\n";
+        let mut program = compile(source);
+        let mut before = 0usize;
+        for (index, proto) in program.protos.iter_mut().enumerate() {
+            let original: Vec<u32> = proto.code.clone();
+            // Count back-edges (a jump whose offset is negative).
+            for (pc, word) in original.iter().enumerate() {
+                let (op, _, b, c) = bc::decode(*word);
+                if is_jump(op) && signed16(b | (c << 8)) < 0 {
+                    before += 1;
+                }
+            }
+            let _ = flatten(proto, 99 ^ index as u32);
+            for (pc, word) in proto.code.iter().enumerate() {
+                let (op, _, b, c) = bc::decode(*word);
+                if !is_jump(op) {
+                    continue;
+                }
+                let target = pc as i64 + signed16(b | (c << 8));
+                assert!(
+                    target >= 0 && (target as usize) <= proto.code.len(),
+                    "jump at {pc} leaves the function (target {target})"
+                );
+            }
+        }
+        assert!(before > 0, "fixture has no back-edge to protect");
     }
 
     #[test]

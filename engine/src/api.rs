@@ -743,9 +743,11 @@ fn run_image(input: &[u8], json: &mut Json) {
     json.bool(true);
     json.key("program");
     json.begin_array();
-    for proto in &program.protos {
+    for (index, proto) in program.protos.iter().enumerate() {
         json.begin_object();
+        json.key("index").uint(index as u64);
         json.key("name").string(proto.name.as_bytes());
+        json.key("cap").uint(proto.cap as u64);
         json.key("params").uint(proto.nparams as u64);
         json.key("vararg").bool(proto.vararg);
         json.key("regs").uint(proto.nregs as u64);
