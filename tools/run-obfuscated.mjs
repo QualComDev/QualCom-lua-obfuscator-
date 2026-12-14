@@ -11,6 +11,12 @@
 // the source, rather than only matching the Rust verifier.
 //
 // Usage: node tools/run-obfuscated.mjs [files...]
+//
+// Files ending in `.luau` are treated as source: they are built and the shipped
+// artifact is compared against their direct execution. Any other extension is
+// treated as an already-built artifact and compared against the source with the
+// same basename in `test/fixtures/`, so `examples/basics.obfuscated.lua` can be
+// checked without going through the compiler again.
 
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -22,6 +28,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BINARY = join(ROOT, 'engine', 'target', 'release', 'qc-engine');
 const FIXTURES = join(ROOT, 'test', 'fixtures');
 const OUT = join(ROOT, 'build');
+const EXAMPLES = join(ROOT, 'examples');
 
 const CAPTURE = `local out = {}
 local _print = print
@@ -65,37 +72,56 @@ return table.concat(out, "\\n")`;
 async function main() {
   const files = process.argv.length > 2
     ? process.argv.slice(2)
-    : readdirSync(FIXTURES).filter((f) => f.endsWith('.luau')).sort().map((f) => join(FIXTURES, f));
+    : [
+        ...readdirSync(FIXTURES).filter((f) => f.endsWith('.luau')).sort().map((f) => join(FIXTURES, f)),
+        ...readdirSync(EXAMPLES).filter((f) => f.endsWith('.lua')).sort().map((f) => join(EXAMPLES, f)),
+      ];
 
   mkdirSync(OUT, { recursive: true });
   let failures = 0;
 
   for (const file of files) {
-    const source = readFileSync(file, 'utf8');
     const label = file.replace(`${ROOT}/`, '');
+    const isSource = file.endsWith('.luau');
+    const source = readFileSync(file, 'utf8');
 
     let payload;
-    try {
-      payload = build(file);
-    } catch (error) {
-      failures += 1;
-      console.log(`FAIL ${label}: build failed: ${error.message}`);
-      continue;
+    if (isSource) {
+      try {
+        payload = build(file);
+      } catch (error) {
+        failures += 1;
+        console.log(`FAIL ${label}: build failed: ${error.message}`);
+        continue;
+      }
+      const artifact = join(OUT, label.replace(/\//g, '__').replace(/\.luau$/, '.lua'));
+      writeFileSync(artifact, payload.source);
+    } else {
+      // Already an artifact: compare it against the matching source fixture.
+      const stem = file.split('/').pop().replace(/\.obfuscated\.lua$/, '').replace(/\.lua$/, '');
+      const candidate = join(FIXTURES, `${stem}.luau`);
+      let original;
+      try {
+        original = readFileSync(candidate, 'utf8');
+      } catch {
+        failures += 1;
+        console.log(`FAIL ${label}: no source fixture at test/fixtures/${stem}.luau`);
+        continue;
+      }
+      payload = { source, bytes: Buffer.byteLength(source), imageBytes: 0, original };
     }
-
-    const artifact = join(OUT, label.replace(/\//g, '__').replace(/\.luau$/, '.lua'));
-    writeFileSync(artifact, payload.source);
 
     // direct execution of the original source
     const directLua = await Lua.create({ sandbox: false });
-    const expected = execute(directLua, source);
+    const expected = execute(directLua, isSource ? source : payload.original);
 
     // execution of the produced artifact
     const packedLua = await Lua.create({ sandbox: false });
     const actual = execute(packedLua, payload.source);
 
     if (normalize(expected) === normalize(actual)) {
-      console.log(`ok   ${label}  (${payload.imageBytes}B image, ${payload.bytes}B module)`);
+      const size = isSource ? ` (${payload.imageBytes}B image, ${payload.bytes}B module)` : ` (${payload.bytes}B artifact)`;
+      console.log(`ok   ${label}${size}`);
     } else {
       failures += 1;
       console.log(`FAIL ${label}`);

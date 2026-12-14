@@ -102,6 +102,8 @@ test/run.js              test suite 3 lapis
 test/fixtures/*.luau     fixture uji
 tools/diff-luau.mjs      harness diferensial vs Luau asli
 tools/run-obfuscated.mjs jalankan artefak hasil build di Luau 0.739
+                         (argumen `.luau` = source: build lalu bandingkan;
+                          argumen `.lua` = artefak jadi: bandingkan langsung)
 examples/basics.obfuscated.lua  contoh artefak (fixture basics)
 ```
 

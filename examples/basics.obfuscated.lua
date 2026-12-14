@@ -368,330 +368,329 @@ if _ec == nil then
 _fa = {}
 break
 end
-local _fb = _dy[_ez]
+local _fb = _dy[_ez] + 1
 local _fc = _dz[_ez]
 local _fd = _ea[_ez]
-local _fe = _fb + 1
 if _ec == _l then
 local _bl = _eu[_fc + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
 _ey = _ex
 _ez = _ez + 1
 elseif _ec == _o then
 local _bl = _er[_fc + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _m then
-_er[_fe] = nil
-_ek(_ef, _fe, nil)
-_ez = _ez + 1
-elseif _ec == _n then
-local _bl = _fc ~= 0
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ez = _ez + 1
-elseif _ec == _p then
-local _bl = _bi[_eu[_fc + 1]]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _q then
-_bi[_eu[_fc + 1]] = _er[_fe]
-_ez = _ez + 1
-elseif _ec == _r then
-local _bl = _ep[_fc + 1].v
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _s then
-_ep[_fc + 1].v = _er[_fe]
-_ez = _ez + 1
-elseif _ec == _t then
-local _bl = _er[_fc + 1][_er[_fd + 1]]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _v then
-local _bl = _er[_fc + 1][_eu[_fd + 1]]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _u then
-_er[_fc + 1][_er[_fd + 1]] = _er[_fe]
-_ez = _ez + 1
-elseif _ec == _w then
-_er[_fc + 1][_eu[_fd + 1]] = _er[_fe]
-_ez = _ez + 1
-elseif _ec == _x then
-local _bl = {}
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _be then
-local _ff = _er[_fc + 1]
-local _fg = _ff[_eu[_fd + 1]]
-_er[_fe] = _fg
-_er[_fe + 1] = _ff
-_ek(_ef, _fe, _fg)
-_ek(_ef, _fe + 1, _ff)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _af then
-local _bl = _er[_fc + 1] + _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _ag then
-local _bl = _er[_fc + 1] - _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _ah then
-local _bl = _er[_fc + 1] * _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _ai then
-local _bl = _er[_fc + 1] / _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _aj then
-local _bl = _er[_fc + 1] // _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _ak then
-local _bl = _er[_fc + 1] % _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _al then
-local _bl = _er[_fc + 1] ^ _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _am then
-local _bl = _er[_fc + 1] .. _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
 _ey = _ex
 _ez = _ez + 1
 elseif _ec == _an then
 local _bl = _er[_fc + 1] == _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
 _ey = _ex
 _ez = _ez + 1
-elseif _ec == _ao then
-local _bl = _er[_fc + 1] ~= _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
+elseif _ec == _ad then
+if not _er[_fb] then
+_ez = _fd + 1
+else
 _ez = _ez + 1
-elseif _ec == _ap then
-local _bl = _er[_fc + 1] < _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _aq then
-local _bl = _er[_fc + 1] <= _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _ar then
-local _bl = _er[_fc + 1] > _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _as then
-local _bl = _er[_fc + 1] >= _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _at then
-local _fh = _er[_fc + 1]
-local _bl = _fh and _er[_fd + 1] or _fh
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _au then
-local _fh = _er[_fc + 1]
-local _bl = _fh or _er[_fd + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _av then
-local _bl = not _er[_fc + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _aw then
-local _bl = -_er[_fc + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _ax then
-local _bl = #_er[_fc + 1]
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ey = _ex
-_ez = _ez + 1
-elseif _ec == _bd then
-local _bl = _er[_fe]
-if _er[_fc + 1] then
-_bl = _er[_fd + 1]
 end
-_er[_fe] = _bl
-_ek(_ef, _fe, _bl)
-_ez = _ez + 1
 elseif _ec == _ac then
 _ez = _fd + 1
-elseif _ec == _ad then
-if not _er[_fe] then
-_ez = _fd + 1
-else
+elseif _ec == _m then
+_er[_fb] = nil
+_ek(_ef, _fb, nil)
 _ez = _ez + 1
-end
-elseif _ec == _ae then
-if _er[_fe] then
-_ez = _fd + 1
-else
+elseif _ec == _af then
+local _bl = _er[_fc + 1] + _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
 _ez = _ez + 1
-end
+elseif _ec == _ag then
+local _bl = _er[_fc + 1] - _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
 elseif _ec == _y or _ec == _z then
-local _fi = _eb[_ez]
-local _fj = _er[_fc + 1]
-local _fk
+local _fe = _eb[_ez]
+local _ff = _er[_fc + 1]
+local _fg
 if _fd == 255 then
-_fk = (_ey > _fc + 1) and _ey or (_fc + 1)
+_fg = (_ey > _fc + 1) and _ey or (_fc + 1)
 else
-_fk = _fc + 1 + _fd
+_fg = _fc + 1 + _fd
 end
-local _fl = {}
-local _fm = _fk - (_fc + 1)
-for _bo = 1, _fm do
-_fl[_bo] = _er[_fc + 1 + _bo]
+local _fh = {}
+local _fi = _fg - (_fc + 1)
+for _bo = 1, _fi do
+_fh[_bo] = _er[_fc + 1 + _bo]
 end
-local _fn = _e(_fj(_f(_fl, 1, _fm)))
+local _fj = _e(_ff(_f(_fh, 1, _fi)))
 local _eh = _ef.open
 for _bo = 1, #_eh do
 local _ei = _eh[_bo]
 _er[_ei[1]] = _ei[2].v
 end
-local _fo = _fi
-if _ec == _z or _fd == 255 or _fi == 255 then
-_fo = _fn.n
+local _fk = _fe
+if _ec == _z or _fd == 255 or _fe == 255 then
+_fk = _fj.n
 end
-for _bo = 1, _fo do
-_er[_fc + _bo] = _fn[_bo]
+for _bo = 1, _fk do
+_er[_fc + _bo] = _fj[_bo]
 end
-for _bo = _fo + 1, _fn.n do
+for _bo = _fk + 1, _fj.n do
 _er[_fc + _bo] = nil
 end
-_ey = _fc + _fo
+_ey = _fc + _fk
 _ez = _ez + 1
+elseif _ec == _p then
+local _bl = _bi[_eu[_fc + 1]]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _w then
+_er[_fc + 1][_eu[_fd + 1]] = _er[_fb]
+_ez = _ez + 1
+elseif _ec == _v then
+local _bl = _er[_fc + 1][_eu[_fd + 1]]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _n then
+local _bl = _fc ~= 0
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ez = _ez + 1
+elseif _ec == _q then
+_bi[_eu[_fc + 1]] = _er[_fb]
+_ez = _ez + 1
+elseif _ec == _r then
+local _bl = _ep[_fc + 1].v
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _s then
+_ep[_fc + 1].v = _er[_fb]
+_ez = _ez + 1
+elseif _ec == _t then
+local _bl = _er[_fc + 1][_er[_fd + 1]]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _u then
+_er[_fc + 1][_er[_fd + 1]] = _er[_fb]
+_ez = _ez + 1
+elseif _ec == _x then
+local _bl = {}
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _be then
+local _fl = _er[_fc + 1]
+local _fm = _fl[_eu[_fd + 1]]
+_er[_fb] = _fm
+_er[_fb + 1] = _fl
+_ek(_ef, _fb, _fm)
+_ek(_ef, _fb + 1, _fl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _ah then
+local _bl = _er[_fc + 1] * _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _ai then
+local _bl = _er[_fc + 1] / _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _aj then
+local _bl = _er[_fc + 1] // _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _ak then
+local _bl = _er[_fc + 1] % _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _al then
+local _bl = _er[_fc + 1] ^ _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _am then
+local _bl = _er[_fc + 1] .. _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _ao then
+local _bl = _er[_fc + 1] ~= _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _ap then
+local _bl = _er[_fc + 1] < _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _aq then
+local _bl = _er[_fc + 1] <= _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _ar then
+local _bl = _er[_fc + 1] > _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _as then
+local _bl = _er[_fc + 1] >= _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _at then
+local _fn = _er[_fc + 1]
+local _bl = _fn and _er[_fd + 1] or _fn
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _au then
+local _fn = _er[_fc + 1]
+local _bl = _fn or _er[_fd + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _av then
+local _bl = not _er[_fc + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _aw then
+local _bl = -_er[_fc + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _ax then
+local _bl = #_er[_fc + 1]
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ey = _ex
+_ez = _ez + 1
+elseif _ec == _bd then
+local _bl = _er[_fb]
+if _er[_fc + 1] then
+_bl = _er[_fd + 1]
+end
+_er[_fb] = _bl
+_ek(_ef, _fb, _bl)
+_ez = _ez + 1
+elseif _ec == _ae then
+if _er[_fb] then
+_ez = _fd + 1
+else
+_ez = _ez + 1
+end
 elseif _ec == _aa then
-local _fp = _fc
-if _fp == 255 then
-_fp = _ey - _fb
+local _fo = _fc
+if _fo == 255 then
+_fo = _ey - _fb + 1
 end
 _el(_ef, 1)
 _fa = {}
-for _bo = 1, _fp do
-_fa[_bo] = _er[_fb + _bo]
+for _bo = 1, _fo do
+_fa[_bo] = _er[_fb + _bo - 1]
 end
 break
 elseif _ec == _ab then
 _el(_ef, 1)
-_fa = { _er[_fe] }
+_fa = { _er[_fb] }
 break
 elseif _ec == _ay then
-local _fq = _do[_ev[_fc + 1] + 1]
-local _fr = {}
-local _fs = _fq.upvals
-for _bo = 1, #_fs do
-local _ft = _fs[_bo]
-if _ft.in_stack then
-_fr[_bo] = _ee(_ef, _ft.index + 1)
+local _fp = _do[_ev[_fc + 1] + 1]
+local _fq = {}
+local _fr = _fp.upvals
+for _bo = 1, #_fr do
+local _fs = _fr[_bo]
+if _fs.in_stack then
+_fq[_bo] = _ee(_ef, _fs.index + 1)
 else
-_fr[_bo] = _ep[_ft.index + 1]
+_fq[_bo] = _ep[_fs.index + 1]
 end
 end
-local _fu = function(...)
-return _eo(_fq, _fr, ...)
+local _ft = function(...)
+return _eo(_fp, _fq, ...)
 end
-_er[_fe] = _fu
-_ek(_ef, _fe, _fu)
+_er[_fb] = _ft
+_ek(_ef, _fb, _ft)
 _ey = _ex
 _ez = _ez + 1
 elseif _ec == _bf then
-local _fq = _do[_eb[_ez] + 1]
-local _fr = {}
-local _fs = _fq.upvals
-for _bo = 1, #_fs do
-local _ft = _fs[_bo]
-if _ft.in_stack then
-_fr[_bo] = _ee(_ef, _ft.index + 1)
+local _fp = _do[_eb[_ez] + 1]
+local _fq = {}
+local _fr = _fp.upvals
+for _bo = 1, #_fr do
+local _fs = _fr[_bo]
+if _fs.in_stack then
+_fq[_bo] = _ee(_ef, _fs.index + 1)
 else
-_fr[_bo] = _ep[_ft.index + 1]
+_fq[_bo] = _ep[_fs.index + 1]
 end
 end
-local _fu = function(...)
-return _eo(_fq, _fr, ...)
+local _ft = function(...)
+return _eo(_fp, _fq, ...)
 end
-_er[_fe] = _fu
-_ek(_ef, _fe, _fu)
+_er[_fb] = _ft
+_ek(_ef, _fb, _ft)
 _ey = _ex
 _ez = _ez + 1
 elseif _ec == _az then
-_el(_ef, _fe)
+_el(_ef, _fb)
 _ez = _ez + 1
 elseif _ec == _ba then
-local _fv = _eb[_ez]
-local _fw = _er[_fe]
-local _fp = _fd
-if _fp == 255 then
-_fp = _ey - _fc
+local _fu = _eb[_ez]
+local _fv = _er[_fb]
+local _fo = _fd
+if _fo == 255 then
+_fo = _ey - _fc
 end
-for _bo = 1, _fp do
-_fw[_fv + _bo] = _er[_fc + _bo]
+for _bo = 1, _fo do
+_fv[_fu + _bo] = _er[_fc + _bo]
 end
 _ez = _ez + 1
 elseif _ec == _bb then
-local _fp = _fc
-if _fp == 255 then
-_fp = #_eq - _fd
+local _fo = _fc
+if _fo == 255 then
+_fo = #_eq - _fd
 end
-local _fx = _fe
-for _bo = 1, _fp do
-_er[_fx + _bo - 1] = _eq[_fd + _bo]
+local _fw = _fb
+for _bo = 1, _fo do
+_er[_fw + _bo - 1] = _eq[_fd + _bo]
 end
 if _fc == 255 then
-_ey = _fx + _fp - 1
+_ey = _fw + _fo - 1
 end
 _ez = _ez + 1
 elseif _ec == _bc then
@@ -703,9 +702,9 @@ end
 _ed = _ed - 1
 return _f(_fa, 1, #_fa)
 end
-local _fy = 3197815408
-local _fz = ((_fy % 65536) * 7919 + (_d(_fy / 65536) % 65536) * 31 + 12345) % 4294967296
-if _fz ~= 411919215 then
+local _fx = 3197815408
+local _fy = ((_fx % 65536) * 7919 + (_d(_fx / 65536) % 65536) * 31 + 12345) % 4294967296
+if _fy ~= 411919215 then
 _k("qc: runtime changed")
 end
 _do = _de(_a)
